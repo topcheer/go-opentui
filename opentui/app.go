@@ -451,6 +451,10 @@ func (a *App) handleKey(k core.KeyEvent) {
 	}
 }
 
+// CycleFocus moves focus to the next (dir > 0) or previous (dir < 0)
+// focusable node in the active scope, wrapping around.
+func (a *App) CycleFocus(dir int) { a.cycleFocus(dir) }
+
 func (a *App) cycleFocus(dir int) {
 	scope := a.activeScope()
 	if scope == nil {
