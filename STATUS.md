@@ -152,6 +152,7 @@ Keys in the demo: `Ctrl+P` palette, `Ctrl+N` new session, `Ctrl+L` clear, `Ctrl+
 - `App.Size()` and `App.OnResize(func(w,h int))` expose terminal dimensions and a pre-render resize hook for responsive layouts.
 - `Button` widgets are focusable (`Tab`/`Shift+Tab`), show their hover style when focused, and activate on Enter or Space for keyboard-only dialogs.
 - `ScrollBox.ScrollBy(delta)` scrolls programmatically with clamping and sticky-bottom re-arm, useful for keyboard scrolling in long dialogs.
+- A focused widget can claim `Tab` (for example inline completion) by returning true from its key handler; otherwise Tab still falls back to focus traversal.
 - Double-click is exposed as `ClickCount == 2`, not a separate `MouseDoubleClick` action.
 - Programmatic `App.Focus` can still point at a hidden or inactive-layer node; key and Tab routing ignore it, and `PushLayer` saves/restores focus through `FocusStack`.
 - Background inheritance depends on drawing through `DrawContext.Fill`/`.Text`; direct buffer writes bypass it.

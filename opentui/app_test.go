@@ -205,3 +205,28 @@ func TestAppSizeAndResizeObserver(t *testing.T) {
 		t.Fatalf("Size() after resize/render = %d,%d want 77,20", w, h)
 	}
 }
+
+func TestFocusedWidgetCanClaimTabBeforeFocusTraversal(t *testing.T) {
+	a := New(Options{})
+	root := core.NewNode("root")
+	first := core.NewNode("first")
+	second := core.NewNode("second")
+	first.Focusable = true
+	second.Focusable = true
+	claimed := 0
+	first.KeyFunc = func(n *core.Node, ev *core.KeyEvent) bool {
+		if ev.Key == core.KeyTab {
+			claimed++
+			return true
+		}
+		return false
+	}
+	root.AddChild(first)
+	root.AddChild(second)
+	a.SetRoot(root)
+	a.Focus(first)
+	a.handleKey(core.KeyEvent{Key: core.KeyTab})
+	if claimed != 1 || a.Focused() != first {
+		t.Fatalf("claimed=%d focus=%v, want 1 and still first", claimed, a.Focused())
+	}
+}

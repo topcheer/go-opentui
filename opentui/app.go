@@ -450,8 +450,12 @@ func (a *App) handleKey(k core.KeyEvent) {
 	}
 	if k.Key == core.KeyTab || k.Key == core.KeyBacktab {
 		// Let applications bind tab/shift+tab (for example mode cycling)
-		// before falling back to focus traversal.
+		// before falling back to focus traversal. A focused widget may also
+		// claim Tab (for example inline completion) by returning true.
 		if a.keys.HandleKey(k) {
+			return
+		}
+		if a.focusInActiveScope() && a.focus.HandleKey(&k) {
 			return
 		}
 		if k.Key == core.KeyTab {
