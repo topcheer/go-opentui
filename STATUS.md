@@ -89,7 +89,7 @@ Keys in the demo: `Ctrl+P` palette, `Ctrl+N` new session, `Ctrl+L` clear, `Ctrl+
 - `Input`: single-line editor, cursor, horizontal scroll, paste, Ctrl+A/E/U/K/W, submit/cancel.
 - `Select`: keyboard + mouse, hover selects, disabled items, descriptions; `MaxVisible` windows rows around the selection (keyboard and mouse wheel move it) so long command lists fit inside dialogs.
 - `Dialog`: full-screen backdrop, centered card, close button, Esc/backdrop close, footer/header/body; `ScrollBody: true` wraps `Body` in a `ScrollBox` with scrollbar so tall content scrolls instead of clipping.
-- `VirtualList`: variable-height items, only visible rows built, sticky bottom, wheel, draggable scrollbar, `ScrollToIndex`, `Reload` for content replacement, incremental append measurement, per-width height caches (bounded), `ItemChanged(index)` single-row re-measure, and `Refresh(index)` to rebuild one streaming/expanded row without resetting scroll offset.
+- `VirtualList`: variable-height items, only visible rows built, sticky bottom, wheel, draggable scrollbar, `ScrollToIndex`, `Reload` for content replacement, incremental append measurement, per-width height caches (bounded), `ItemChanged(index)` single-row re-measure, `Refresh(index)` to rebuild one streaming/expanded row without resetting scroll offset, and `ScrollBy(delta)` for keyboard paging.
 - `Textarea`: multi-line editor, min/max visible lines, soft wrap (space-preferred + CJK char breaks) with visual-line up/down navigation and vertical scrolling, `NoWrap` horizontal scroll mode, dynamic height sync while typing, click mapping, Enter policy (`EnterSubmits`), `Ctrl+J` newline, submit/cancel.
 - `Markdown`: block parser (headings, paragraphs, bullet/ordered lists, blockquotes, fenced code blocks, horizontal rules), inline spans (`**bold**`, `*italic*`, `` `code` ``, links, autolinks, bare URLs, escapes), CJK word/char wrapping, `HeightFor(width)` / `MarkdownHeight` for virtualization, clickable links through `OnLink` + buffer link metadata.
 - `CodeBlock`: language label, background fill, optional line numbers, tabs expansion, char wrapping or truncation, simple keyword/string/comment/number token coloring, `HeightFor(width)`.
@@ -141,7 +141,7 @@ Keys in the demo: `Ctrl+P` palette, `Ctrl+N` new session, `Ctrl+L` clear, `Ctrl+
 
 ### Priority 2 — paper cuts / follow-ups
 
-- `VirtualList` rows are built only for the visible window; `SetCount` append is incremental, `ItemChanged(index)` updates one row, `Refresh(index)` rebuilds one row node in place (streaming/expanded rows), `Invalidate()` or `Reload(n)` drops all caches. Width switches restore from a small per-width cache (max 4 widths).
+- `VirtualList` rows are built only for the visible window; `SetCount` append is incremental, `ItemChanged(index)` updates one row, `Refresh(index)` rebuilds one row node in place (streaming/expanded rows), `ScrollBy(delta)` pages the viewport and re-arms sticky-bottom auto-follow at the end, `Invalidate()` or `Reload(n)` drops all caches. Width switches restore from a small per-width cache (max 4 widths).
 - The demo's `messageHeight` duplicates the text-wrap calculation used by `Text`; these must stay in sync or rows clip/gap.
 - `Select` supports `MaxVisible` row windowing, so long lists fit inside dialogs; the demo palette sets it to 8.
 - Selection coordinates are screen cells; scrolling the underlying content does not move an existing selection. A new press clears it.

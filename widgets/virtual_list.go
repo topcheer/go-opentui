@@ -201,6 +201,25 @@ func (l *VirtualList) Refresh(index int) {
 	l.ItemChanged(index)
 }
 
+// ScrollBy moves the viewport by delta pixels (positive scrolls toward the
+// newest/bottom rows), clamped to the content bounds. It disables auto-follow
+// unless the list lands back at a sticky bottom.
+func (l *VirtualList) ScrollBy(delta int) {
+	if delta == 0 {
+		return
+	}
+	if l.measuredW < 0 || len(l.prefix) < l.count+1 {
+		return
+	}
+	l.autoFollow = false
+	l.offset = clamp(l.offset+delta, 0, l.maxOffset)
+	if l.StickyBottom && l.offset >= l.maxOffset {
+		l.autoFollow = true
+	}
+	l.pending = -1
+	l.Node.MarkDirty()
+}
+
 func (l *VirtualList) ScrollToBottom() {
 	l.autoFollow = true
 	l.offset = l.maxOffset

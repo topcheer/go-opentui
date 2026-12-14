@@ -76,7 +76,7 @@ Acceptance:
 
 Likely files: `widgets/virtual_list.go`, `widgets/virtual_list_test.go`.
 
-Status: done. `SetCount` append measures only new rows, width switches restore from a bounded per-width cache, `ItemChanged(index)` re-measures one row and updates prefix sums, and `Invalidate()` keeps the bulk path. Tests assert measure counts; `BenchmarkVirtualListScroll10k` runs ~1us/scroll-op.
+Status: done. `SetCount` append measures only new rows, width switches restore from a bounded per-width cache, `ItemChanged(index)` re-measures one row and updates prefix sums, `Refresh(index)` rebuilds one row node in place, `ScrollBy(delta)` pages the viewport, and `Invalidate()` keeps the bulk path. Tests assert measure counts; `BenchmarkVirtualListScroll10k` runs ~1us/scroll-op.
 
 ### P1-4 Textarea soft wrap and IME notes (done)
 

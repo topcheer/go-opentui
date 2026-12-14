@@ -61,3 +61,41 @@ func TestVirtualListRefreshRebuildsRowAndKeepsOffset(t *testing.T) {
 		t.Fatalf("invalid Refresh changed builds=%d", builds)
 	}
 }
+
+func TestVirtualListScrollByClampsAndTogglesStickyBottom(t *testing.T) {
+	l := NewVirtualList("list", VirtualListOptions{
+		HeightFor:    func(int, int) int { return 3 },
+		StickyBottom: true,
+		Step:         1,
+	})
+	l.Node.Style.Width = core.Px(20)
+	l.Node.Style.Height = core.Px(9)
+	l.SetCount(10)
+	root := core.NewNode("root")
+	root.AddChild(l.Node)
+	layout.Compute(root, 20, 9)
+	layout.Place(root, core.Rect{X: 0, Y: 0, W: 20, H: 9})
+	if l.MaxOffset() <= 0 {
+		t.Fatalf("expected scrollable content, maxOffset=%d", l.MaxOffset())
+	}
+	l.ScrollToBottom()
+	l.ScrollBy(-5)
+	if l.Offset() != l.MaxOffset()-5 {
+		t.Fatalf("ScrollBy(-5) offset=%d want %d", l.Offset(), l.MaxOffset()-5)
+	}
+	l.ScrollBy(-100000)
+	if l.Offset() != 0 {
+		t.Fatalf("ScrollBy clamp top offset=%d", l.Offset())
+	}
+	l.ScrollBy(100000)
+	if l.Offset() != l.MaxOffset() {
+		t.Fatalf("ScrollBy clamp bottom offset=%d want %d", l.Offset(), l.MaxOffset())
+	}
+	if !l.autoFollow {
+		t.Fatal("sticky bottom should re-enable autoFollow at maxOffset")
+	}
+	l.ScrollBy(-5)
+	if l.autoFollow {
+		t.Fatal("autoFollow should turn off when scrolling away")
+	}
+}
