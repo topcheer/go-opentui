@@ -20,8 +20,11 @@ type SelectOptions struct {
 	HoverStyle    core.Style
 	Description   core.Style
 	Padding       core.Insets
-	OnSelect      func(item SelectItem, index int)
-	OnMove        func(index int)
+	// MaxVisible bounds the number of rendered rows; zero shows all items.
+	// The window follows keyboard selection and mouse wheel movement.
+	MaxVisible int
+	OnSelect   func(item SelectItem, index int)
+	OnMove     func(index int)
 }
 
 type Select struct {
@@ -35,25 +38,29 @@ type Select struct {
 	OnSelect func(SelectItem, int)
 	OnMove   func(int)
 
-	selected int
-	rows     []*core.Node
+	maxVisible  int
+	windowStart int
+	selected    int
+	rows        []*core.Node
 }
 
 func NewSelect(id string, opts SelectOptions) *Select {
 	s := &Select{
-		Node:     core.NewNode(id),
-		Items:    opts.Items,
-		Style:    opts.Style,
-		Selected: opts.SelectedStyle,
-		Hover:    opts.HoverStyle,
-		Desc:     opts.Description,
-		Padding:  opts.Padding,
-		OnSelect: opts.OnSelect,
-		OnMove:   opts.OnMove,
+		Node:       core.NewNode(id),
+		Items:      opts.Items,
+		Style:      opts.Style,
+		Selected:   opts.SelectedStyle,
+		Hover:      opts.HoverStyle,
+		Desc:       opts.Description,
+		Padding:    opts.Padding,
+		OnSelect:   opts.OnSelect,
+		OnMove:     opts.OnMove,
+		maxVisible: opts.MaxVisible,
 	}
 	s.Node.Style.Direction = core.Column
 	s.Node.Focusable = true
 	s.Node.KeyFunc = s.key
+	s.Node.EventFunc = s.event
 	s.rebuild()
 	return s
 }
@@ -61,6 +68,7 @@ func NewSelect(id string, opts SelectOptions) *Select {
 func (s *Select) SetItems(items []SelectItem) {
 	s.Items = items
 	s.selected = 0
+	s.windowStart = 0
 	s.rebuild()
 }
 
@@ -80,18 +88,50 @@ func (s *Select) SetSelected(index int) {
 		return
 	}
 	s.selected = index
-	for _, r := range s.rows {
-		r.MarkDirty()
+	start, end := s.windowRange()
+	if start != s.windowStart || len(s.rows) != end-start {
+		s.rebuild()
+	} else {
+		for _, r := range s.rows {
+			r.MarkDirty()
+		}
 	}
 	if s.OnMove != nil {
 		s.OnMove(index)
 	}
 }
 
+func (s *Select) windowRange() (int, int) {
+	n := len(s.Items)
+	if n == 0 {
+		return 0, 0
+	}
+	if s.maxVisible <= 0 || s.maxVisible >= n {
+		return 0, n
+	}
+	start := s.windowStart
+	if start < 0 {
+		start = 0
+	}
+	if start > n-s.maxVisible {
+		start = n - s.maxVisible
+	}
+	if s.selected < start {
+		start = s.selected
+	}
+	if s.selected >= start+s.maxVisible {
+		start = s.selected - s.maxVisible + 1
+	}
+	end := min(n, start+s.maxVisible)
+	return start, end
+}
+
 func (s *Select) rebuild() {
+	start, end := s.windowRange()
+	s.windowStart = start
 	s.Node.ClearChildren()
 	s.rows = s.rows[:0]
-	for i := range s.Items {
+	for i := start; i < end; i++ {
 		index := i
 		row := core.NewNode(s.Node.ID + ".row." + itoa(index))
 		row.Style.Height = core.Px(1)
@@ -105,6 +145,18 @@ func (s *Select) rebuild() {
 		s.rows = append(s.rows, row)
 		s.Node.AddChild(row)
 	}
+}
+
+func (s *Select) event(n *core.Node, ev *core.Event) bool {
+	if ev.Type != core.EventMouse || ev.Mouse.Action != core.MouseScroll {
+		return false
+	}
+	if ev.Mouse.Scroll < 0 {
+		s.move(-1)
+	} else {
+		s.move(1)
+	}
+	return true
 }
 
 func (s *Select) drawRow(index int, n *core.Node, ctx *core.DrawContext) {

@@ -754,6 +754,7 @@ func (d *demo) openPalette() {
 		HoverStyle:    core.Style{Bg: d.th.hover},
 		Description:   core.Style{Fg: d.th.muted},
 		Padding:       core.Symmetric(0, 1),
+		MaxVisible:    8,
 		OnSelect: func(item widgets.SelectItem, index int) {
 			d.runPalette(item.ID)
 		},
