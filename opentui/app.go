@@ -422,6 +422,11 @@ func (a *App) handleKey(k core.KeyEvent) {
 		}
 		return
 	}
+	// Alt-modified chords are application shortcuts first (for example
+	// alt+up/alt+e navigation); if unbound they fall through to the widget.
+	if k.Mods&core.ModAlt != 0 && a.keys.HandleKey(k) {
+		return
+	}
 	if a.focusInActiveScope() && a.focus.HandleKey(&k) {
 		return
 	}

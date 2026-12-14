@@ -159,3 +159,25 @@ func TestKeymapCanBindTabAndBacktab(t *testing.T) {
 		t.Fatalf("bound tab keys should not change focus, got %v", a.Focused())
 	}
 }
+
+func TestKeymapReceivesAltShortcutsBeforeFocusedWidget(t *testing.T) {
+	a := New(Options{})
+	root := core.NewNode("root")
+	a.SetRoot(root)
+	ta := widgets.NewTextarea("ta", widgets.TextareaOptions{})
+	root.AddChild(ta.Node)
+	a.Focus(ta.Node)
+	var hits []string
+	a.keys.Bind("alt+e", "test.alt_e")
+	a.keys.On("test.alt_e", func() { hits = append(hits, "e") })
+	a.keys.Bind("alt+up", "test.alt_up")
+	a.keys.On("test.alt_up", func() { hits = append(hits, "up") })
+	a.handleKey(core.KeyEvent{Key: core.KeyRune, Rune: 'e', Mods: core.ModAlt})
+	a.handleKey(core.KeyEvent{Key: core.KeyUp, Mods: core.ModAlt})
+	if len(hits) != 2 || hits[0] != "e" || hits[1] != "up" {
+		t.Fatalf("alt keymap hits = %v", hits)
+	}
+	if ta.Value() != "" {
+		t.Fatalf("textarea consumed alt shortcut and got %q", ta.Value())
+	}
+}
