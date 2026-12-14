@@ -116,3 +116,155 @@ func TestVirtualListReload(t *testing.T) {
 		t.Fatalf("builds %d", builds)
 	}
 }
+
+func TestVirtualListAppendMeasuresOnlyNewRows(t *testing.T) {
+	calls := 0
+	l := NewVirtualList("list", VirtualListOptions{
+		HeightFor: func(index, width int) int {
+			calls++
+			return 1 + index%3
+		},
+		Build: func(index int) *core.Node { return core.NewNode("row") },
+	})
+	l.SetCount(1000)
+	layout.Compute(l.Node, 30, 10)
+	if calls != 1000 {
+		t.Fatalf("initial measures %d", calls)
+	}
+	calls = 0
+	l.SetCount(1001)
+	layout.Compute(l.Node, 30, 10)
+	if calls != 1 {
+		t.Fatalf("append measured %d rows, want 1", calls)
+	}
+	calls = 0
+	l.SetCount(500)
+	layout.Compute(l.Node, 30, 10)
+	if calls != 0 {
+		t.Fatalf("shrink measured %d rows, want 0", calls)
+	}
+	calls = 0
+	l.SetCount(510)
+	layout.Compute(l.Node, 30, 10)
+	if calls != 10 {
+		t.Fatalf("regrow measured %d rows, want 10", calls)
+	}
+}
+
+func TestVirtualListWidthCache(t *testing.T) {
+	calls := 0
+	l := NewVirtualList("list", VirtualListOptions{
+		HeightFor: func(index, width int) int {
+			calls++
+			return max(1, width/10) + index%2
+		},
+		Build: func(index int) *core.Node { return core.NewNode("row") },
+	})
+	l.SetCount(100)
+	layout.Compute(l.Node, 20, 10)
+	if calls != 100 {
+		t.Fatalf("initial %d", calls)
+	}
+	calls = 0
+	layout.Compute(l.Node, 30, 10)
+	if calls != 100 {
+		t.Fatalf("new width measured %d", calls)
+	}
+	calls = 0
+	layout.Compute(l.Node, 20, 10)
+	if calls != 0 {
+		t.Fatalf("cached width re-measured %d rows", calls)
+	}
+}
+
+func TestVirtualListItemChanged(t *testing.T) {
+	sizes := []int{2, 2, 2, 2, 2}
+	calls := 0
+	l := NewVirtualList("list", VirtualListOptions{
+		HeightFor: func(index, width int) int {
+			calls++
+			return sizes[index]
+		},
+		Build: func(index int) *core.Node { return core.NewNode("row") },
+	})
+	l.SetCount(5)
+	layout.Compute(l.Node, 10, 6)
+	if l.MaxOffset() != 4 {
+		t.Fatalf("max offset %d", l.MaxOffset())
+	}
+	sizes[2] = 6
+	calls = 0
+	l.ItemChanged(2)
+	layout.Compute(l.Node, 10, 6)
+	if calls != 1 {
+		t.Fatalf("item changed measured %d rows, want 1", calls)
+	}
+	if l.MaxOffset() != 8 {
+		t.Fatalf("max offset after change %d", l.MaxOffset())
+	}
+}
+
+func TestVirtualListScroll10kBounded(t *testing.T) {
+	heightCalls := 0
+	builds := 0
+	l := NewVirtualList("list", VirtualListOptions{
+		HeightFor: func(index, width int) int {
+			heightCalls++
+			return 1 + index%4
+		},
+		Build: func(index int) *core.Node {
+			builds++
+			return core.NewNode(fmt.Sprintf("row.%d", index))
+		},
+	})
+	l.SetCount(10000)
+	layout.Compute(l.Node, 40, 20)
+	heightCalls = 0
+	for i := 0; i < 100; i++ {
+		l.Node.EventFunc(l.Node, &core.Event{
+			Type:  core.EventMouse,
+			Mouse: core.MouseEvent{Action: core.MouseScroll, Scroll: 1},
+		})
+		layout.Compute(l.Node, 40, 20)
+		if len(l.VisibleIndices()) > 20 {
+			t.Fatalf("too many visible rows: %d", len(l.VisibleIndices()))
+		}
+	}
+	if heightCalls != 0 {
+		t.Fatalf("scrolling re-measured %d heights", heightCalls)
+	}
+	l.ScrollToIndex(9999)
+	layout.Compute(l.Node, 40, 20)
+	visible := l.VisibleIndices()
+	if len(visible) == 0 || visible[len(visible)-1] != 9999 {
+		t.Fatalf("visible after ScrollToIndex %v", visible)
+	}
+	if heightCalls != 0 {
+		t.Fatalf("ScrollToIndex re-measured %d heights", heightCalls)
+	}
+	if builds > 2500 {
+		t.Fatalf("built %d rows for 10k list", builds)
+	}
+}
+
+func BenchmarkVirtualListScroll10k(b *testing.B) {
+	l := NewVirtualList("list", VirtualListOptions{
+		HeightFor: func(index, width int) int { return 1 + index%4 },
+		Build:     func(index int) *core.Node { return core.NewNode("row") },
+	})
+	l.SetCount(10000)
+	layout.Compute(l.Node, 80, 30)
+	b.ReportAllocs()
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		scroll := 1
+		if (i/50)%2 == 1 {
+			scroll = -1
+		}
+		l.Node.EventFunc(l.Node, &core.Event{
+			Type:  core.EventMouse,
+			Mouse: core.MouseEvent{Action: core.MouseScroll, Scroll: scroll},
+		})
+		layout.Compute(l.Node, 80, 30)
+	}
+}

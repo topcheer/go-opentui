@@ -84,7 +84,7 @@ Keys in the demo: `Ctrl+P` palette, `Ctrl+N` new session, `Ctrl+L` clear, `Ctrl+
 - `Input`: single-line editor, cursor, horizontal scroll, paste, Ctrl+A/E/U/K/W, submit/cancel.
 - `Select`: keyboard + mouse, hover selects, disabled items, descriptions.
 - `Dialog`: full-screen backdrop, centered card, close button, Esc/backdrop close, footer/header/body.
-- `VirtualList`: variable-height items, only visible rows built, sticky bottom, wheel, draggable scrollbar, `ScrollToIndex`, `Reload` for content replacement.
+- `VirtualList`: variable-height items, only visible rows built, sticky bottom, wheel, draggable scrollbar, `ScrollToIndex`, `Reload` for content replacement, incremental append measurement, per-width height caches (bounded), and `ItemChanged(index)` single-row re-measure.
 - `Textarea`: multi-line editor, min/max visible lines, horizontal scroll, Enter policy (`EnterSubmits`), `Ctrl+J` newline, submit/cancel, dynamic height.
 - `Markdown`: block parser (headings, paragraphs, bullet/ordered lists, blockquotes, fenced code blocks, horizontal rules), inline spans (`**bold**`, `*italic*`, `` `code` ``, links, autolinks, bare URLs, escapes), CJK word/char wrapping, `HeightFor(width)` / `MarkdownHeight` for virtualization, clickable links through `OnLink` + buffer link metadata.
 - `CodeBlock`: language label, background fill, optional line numbers, tabs expansion, char wrapping or truncation, simple keyword/string/comment/number token coloring, `HeightFor(width)`.
@@ -103,7 +103,7 @@ Keys in the demo: `Ctrl+P` palette, `Ctrl+N` new session, `Ctrl+L` clear, `Ctrl+
 - `layout`: row/column, grow, justify/align, percent/min/max, absolute, margin, space-between.
 - `textutil`: widths, word/char wrapping, truncation.
 - `keymap`: binding/dispatch and key string normalization.
-- `widgets`: input editing, select hover/click/disabled, scrollbox offsets/sticky/clamp, virtual list visible ranges/sticky/reload, textarea editing/submit/vertical movement/height clamp, markdown block/inline parsing/CJK wrapping/links/height parity, codeblock label/numbers/wrapping/highlight/truncate.
+- `widgets`: input editing, select hover/click/disabled, scrollbox offsets/sticky/clamp, virtual list visible ranges/sticky/reload/incremental append/width cache/ItemChanged/10k scroll bounds, textarea editing/submit/vertical movement/height clamp, markdown block/inline parsing/CJK wrapping/links/height parity, codeblock label/numbers/wrapping/highlight/truncate.
 - `opentui`: render text, mouse click+hover, drag selection copy + click suppression, scrollbar drag non-selection, keyboard selection + Ctrl+Shift+C, mouse motion flags, key routing/focus/keymap, markdown link click through the app with buffer link metadata, full run loop with a simulation screen.
 
 ## Known gaps
@@ -113,7 +113,7 @@ Keys in the demo: `Ctrl+P` palette, `Ctrl+N` new session, `Ctrl+L` clear, `Ctrl+
 1. **Diff/table/line-number widgets are missing.** Markdown/code blocks are done, but there is no standalone diff viewer, column table widget, or reusable line-number gutter component yet.
 2. **Text selection is cell-level and not yet wired into every widget.** Drag selection works on transcript/content nodes and copies via OSC52 + platform fallback; widgets that consume `MouseDown` (Input/Textarea/Dialog card/scrollbars) do not start a drag selection. Keyboard selection extends from the focused cursor/cell. Workaround for arbitrary text: `-mouse=false` (or `SetMouseCapture(false)`) for native terminal selection.
 3. **No router/panel/focus stack.** Navigation lives in demo application state; dialogs restore focus manually through `OnClose`; panels are not a library abstraction.
-4. **VirtualList append is O(n).** Every count/width change recomputes all row heights in `recompute`; acceptable for the demo, not for very long sessions. Heights are also computed eagerly, even if only a few rows are visible.
+4. **VirtualList still measures every row on width change.** Append is now incremental and past widths are cached (bounded to a few layouts), so scrolling and growing a long session avoid O(n) work; switching to a never-seen width still measures all rows once. `ItemChanged(index)` re-measures one row and updates prefix sums in O(n - index); bulk changes should use `Invalidate()`.
 5. **Textarea has no soft wrap.** Long lines scroll horizontally; vertical movement is logical-line based. Shift+Enter is terminal-dependent; `Ctrl+J` is the portable newline (documented in the placeholder).
 6. **No IME composition UI.** Committed text works, but an inline pre-edit/composition view is not implemented.
 7. **Layout runs on every render.** There is no dirty-subtree layout cache or viewport culling above VirtualList.
@@ -123,7 +123,7 @@ Keys in the demo: `Ctrl+P` palette, `Ctrl+N` new session, `Ctrl+L` clear, `Ctrl+
 
 ### Priority 2 — paper cuts / follow-ups
 
-- `VirtualList.OnLayout` adds/removes children, which marks dirty and can cause one extra frame per scroll/count change.
+- `VirtualList` rows are built only for the visible window; `SetCount` append is incremental, `ItemChanged(index)` updates one row, `Invalidate()` or `Reload(n)` drops all caches. Width switches restore from a small per-width cache (max 4 widths).
 - The demo's `messageHeight` duplicates the text-wrap calculation used by `Text`; these must stay in sync or rows clip/gap.
 - `Select` is not scrollable inside dialogs; many commands will overflow.
 - Selection coordinates are screen cells; scrolling the underlying content does not move an existing selection. A new press clears it.
@@ -143,9 +143,9 @@ Keys in the demo: `Ctrl+P` palette, `Ctrl+N` new session, `Ctrl+L` clear, `Ctrl+
 
 ## Immediate next actions
 
-1. Optimize `VirtualList` append/height caching (`P1-3`) before porting real session histories.
-2. Add Textarea soft wrap (`P1-4`).
-3. Add router/panel stack + focus stack (`P1-5`).
+1. Add Textarea soft wrap (`P1-4`).
+2. Add router/panel stack + focus stack (`P1-5`).
+3. Add golden frames + storybook (`P1-6`).
 4. Add Diff/TextTable/LineNumber widgets (`P1-7`), then start the ggcode `internal/tui2` shell spike (`P2-1`).
 
 Detailed task scopes, acceptance criteria and ordering are in `ROADMAP.md`.

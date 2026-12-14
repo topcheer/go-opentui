@@ -19,6 +19,11 @@ type VirtualListOptions struct {
 	Build           func(index int) *core.Node
 }
 
+type heightCache struct {
+	heights []int
+	prefix  []int
+}
+
 type VirtualList struct {
 	Node *core.Node
 
@@ -36,6 +41,7 @@ type VirtualList struct {
 	heights    []int
 	prefix     []int
 	measuredW  int
+	otherCache map[int]*heightCache
 	offset     int
 	maxOffset  int
 	viewportH  int
@@ -58,6 +64,8 @@ func NewVirtualList(id string, opts VirtualListOptions) *VirtualList {
 		Background:      opts.Background,
 		Scrollbar:       opts.Scrollbar,
 		rows:            make(map[int]*core.Node),
+		otherCache:      make(map[int]*heightCache),
+		measuredW:       -1,
 		autoFollow:      opts.StickyBottom,
 		pending:         -1,
 	}
@@ -97,6 +105,9 @@ func (l *VirtualList) MaxOffset() int {
 	return l.maxOffset
 }
 
+// SetCount changes the number of items. Growing keeps all cached heights so
+// only the appended rows are measured at layout time; shrinking truncates
+// caches and removes rows outside the new range.
 func (l *VirtualList) SetCount(n int) {
 	if n < 0 {
 		n = 0
@@ -110,8 +121,16 @@ func (l *VirtualList) SetCount(n int) {
 		}
 	}
 	l.count = n
-	l.heights = nil
-	l.measuredW = -1
+	if len(l.heights) > n {
+		l.heights = l.heights[:n]
+		l.prefix = l.prefix[:min(len(l.prefix), n+1)]
+	}
+	for _, c := range l.otherCache {
+		if len(c.heights) > n {
+			c.heights = c.heights[:n]
+			c.prefix = c.prefix[:min(len(c.prefix), n+1)]
+		}
+	}
 	l.Node.MarkDirty()
 }
 
@@ -122,7 +141,9 @@ func (l *VirtualList) Reload(n int) {
 	l.rows = make(map[int]*core.Node)
 	l.count = max(0, n)
 	l.heights = nil
+	l.prefix = nil
 	l.measuredW = -1
+	l.otherCache = make(map[int]*heightCache)
 	l.offset = 0
 	l.maxOffset = 0
 	l.autoFollow = l.StickyBottom
@@ -130,9 +151,37 @@ func (l *VirtualList) Reload(n int) {
 	l.Node.MarkDirty()
 }
 
+// Invalidate drops all cached heights (every row is re-measured on the next
+// layout). Use this when many rows changed at once.
 func (l *VirtualList) Invalidate() {
 	l.heights = nil
+	l.prefix = nil
 	l.measuredW = -1
+	l.otherCache = make(map[int]*heightCache)
+	l.Node.MarkDirty()
+}
+
+// ItemChanged re-measures a single row (at the last measured width) and
+// updates the prefix sums without touching other rows. Cached layouts for
+// other widths are dropped lazily.
+func (l *VirtualList) ItemChanged(index int) {
+	if index < 0 || index >= l.count {
+		return
+	}
+	l.otherCache = make(map[int]*heightCache)
+	if l.measuredW < 0 || len(l.heights) <= index || len(l.prefix) <= index+1 {
+		l.Node.MarkDirty()
+		return
+	}
+	h := l.HeightFor(index, l.measuredW)
+	if h < 0 {
+		h = 0
+	}
+	l.heights[index] = h
+	l.prefix[index+1] = l.prefix[index] + h
+	for i := index + 1; i < len(l.heights); i++ {
+		l.prefix[i+1] = l.prefix[i] + l.heights[i]
+	}
 	l.Node.MarkDirty()
 }
 
@@ -158,7 +207,7 @@ func (l *VirtualList) ScrollToIndex(index int) {
 		index = max(0, l.count-1)
 	}
 	l.autoFollow = false
-	if l.heights == nil {
+	if l.measuredW < 0 || len(l.heights) <= index || len(l.prefix) <= index {
 		l.pending = index
 		l.Node.MarkDirty()
 		return
@@ -179,9 +228,10 @@ func (l *VirtualList) VisibleIndices() []int {
 
 func (l *VirtualList) layout(n *core.Node) {
 	inner := n.Bounds.Inset(n.Style.Padding)
-	if l.heights == nil || inner.W != l.measuredW {
-		l.recompute(inner.W)
+	if inner.W < 0 {
+		inner.W = 0
 	}
+	l.ensureHeights(inner.W)
 	l.viewportH = max(0, inner.H)
 	l.contentH = l.prefix[l.count]
 	oldMax := l.maxOffset
@@ -199,18 +249,79 @@ func (l *VirtualList) layout(n *core.Node) {
 	l.syncRows(inner)
 }
 
-func (l *VirtualList) recompute(width int) {
-	l.heights = make([]int, l.count)
-	l.prefix = make([]int, l.count+1)
-	for i := 0; i < l.count; i++ {
+// ensureHeights makes sure heights/prefix describe l.count rows at width.
+// It is incremental: matching-width layouts only measure appended rows, and
+// previous widths are restored from a small cache when present.
+func (l *VirtualList) ensureHeights(width int) {
+	if l.measuredW != width {
+		var restored *heightCache
+		if l.otherCache != nil {
+			restored = l.otherCache[width]
+			delete(l.otherCache, width)
+		}
+		if l.measuredW >= 0 && l.heights != nil {
+			if l.otherCache == nil {
+				l.otherCache = make(map[int]*heightCache)
+			}
+			l.otherCache[l.measuredW] = &heightCache{heights: l.heights, prefix: l.prefix}
+			l.evictCaches()
+		}
+		if restored != nil {
+			l.heights = restored.heights
+			l.prefix = restored.prefix
+		} else {
+			l.heights = make([]int, 0, l.count)
+			l.prefix = make([]int, 1, l.count+1)
+		}
+		l.measuredW = width
+	}
+	if l.heights == nil {
+		l.heights = make([]int, 0, l.count)
+	}
+	if l.prefix == nil {
+		l.prefix = make([]int, 1, l.count+1)
+	}
+	if len(l.heights) > l.count {
+		l.heights = l.heights[:l.count]
+		l.prefix = l.prefix[:l.count+1]
+	}
+	if len(l.prefix) > len(l.heights)+1 {
+		l.prefix = l.prefix[:len(l.heights)+1]
+	}
+	for i := len(l.heights); i < l.count; i++ {
 		h := l.HeightFor(i, width)
 		if h < 0 {
 			h = 0
 		}
-		l.heights[i] = h
-		l.prefix[i+1] = l.prefix[i] + h
+		l.heights = append(l.heights, h)
+		if len(l.prefix) == i {
+			l.prefix = append(l.prefix, 0)
+		}
+		if len(l.prefix) == i+1 {
+			l.prefix = append(l.prefix, l.prefix[i]+h)
+		} else {
+			l.prefix[i+1] = l.prefix[i] + h
+		}
 	}
-	l.measuredW = width
+	if len(l.prefix) < l.count+1 {
+		for len(l.prefix) <= l.count {
+			prev := l.prefix[len(l.prefix)-1]
+			i := len(l.prefix) - 1
+			if i < len(l.heights) {
+				prev += l.heights[i]
+			}
+			l.prefix = append(l.prefix, prev)
+		}
+	}
+}
+
+func (l *VirtualList) evictCaches() {
+	for len(l.otherCache) > 3 {
+		for k := range l.otherCache {
+			delete(l.otherCache, k)
+			break
+		}
+	}
 }
 
 func (l *VirtualList) syncRows(inner core.Rect) {

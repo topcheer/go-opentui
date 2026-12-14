@@ -56,7 +56,7 @@ Likely files: `core/buffer.go`, `opentui/app.go`, `widgets/virtual_list.go`, `wi
 
 Status: done. Cell-level selection lives in `core.Buffer` (`ExtractSelection`, `HighlightSelection`, wide-rune aware), mouse drag + keyboard Shift navigation + copy-on-release + `Ctrl+Shift+C` live in `opentui` (`selection.go`), clipboard uses tcell OSC52 plus platform fallback, and `Options.MouseMotion` / `App.SetMouseCapture` cover drag-only reports and native-selection bypass.
 
-### P1-3 VirtualList incremental heights (medium-high)
+### P1-3 VirtualList incremental heights (done)
 
 Goal: long session histories (thousands of rows) without O(n) work on every append or resize.
 
@@ -75,6 +75,8 @@ Acceptance:
 - Existing sticky-bottom, scrollbar, and `ScrollToIndex` tests still pass.
 
 Likely files: `widgets/virtual_list.go`, `widgets/virtual_list_test.go`.
+
+Status: done. `SetCount` append measures only new rows, width switches restore from a bounded per-width cache, `ItemChanged(index)` re-measures one row and updates prefix sums, and `Invalidate()` keeps the bulk path. Tests assert measure counts; `BenchmarkVirtualListScroll10k` runs ~1us/scroll-op.
 
 ### P1-4 Textarea soft wrap and IME notes (medium)
 

@@ -42,7 +42,7 @@ This repository is an MVP / foundation, not a finished OpenTUI port. What works 
 | Flex layout subset | done |
 | Mouse dispatch + hover + click + wheel | done |
 | ScrollBox + scrollbar drag + sticky bottom | done |
-| VirtualList (variable heights, visible-only rows) | done, append path optimization planned |
+| VirtualList (variable heights, visible-only rows) | done, incremental append + per-width caches |
 | Textarea (multi-line, grow to max lines) | done, soft wrap planned |
 | Input/select/button/card/dialog | done |
 | Keymap + focus + Tab | done |
