@@ -43,13 +43,15 @@ type mouseState struct {
 }
 
 type App struct {
-	opts    Options
-	screen  tcell.Screen
-	root    *core.Node
-	overlay *core.Node
-	keys    *keymap.Registry
-	focus   *core.Node
-	buf     *core.Buffer
+	opts       Options
+	screen     tcell.Screen
+	root       *core.Node
+	overlay    *core.Node
+	keys       *keymap.Registry
+	focus      *core.Node
+	focusStack *FocusStack
+	layers     []*Layer
+	buf        *core.Buffer
 
 	events  chan tcell.Event
 	dirty   chan struct{}
@@ -76,6 +78,7 @@ func New(opts Options) *App {
 		quit:   make(chan struct{}),
 		ready:  make(chan struct{}),
 	}
+	a.focusStack = &FocusStack{app: a}
 	a.root = core.NewNode("root")
 	a.root.Style.Direction = core.Column
 	a.root.SetNotifyDirty(a.RequestRender)
@@ -272,6 +275,36 @@ func (a *App) overlayActive() bool {
 }
 
 func (a *App) hitTest(x, y int) *core.Node {
+	if len(a.layers) > 0 {
+		tracked := make(map[*core.Node]bool, len(a.layers))
+		for _, l := range a.layers {
+			if l.Node != nil {
+				tracked[l.Node] = true
+			}
+		}
+		for i := len(a.layers) - 1; i >= 0; i-- {
+			l := a.layers[i]
+			if l.Node == nil || !l.Node.Visible {
+				continue
+			}
+			if n := l.Node.HitTest(x, y); n != nil {
+				return n
+			}
+			if !l.PassThrough {
+				return nil
+			}
+		}
+		for i := len(a.overlay.ChildNodes) - 1; i >= 0; i-- {
+			c := a.overlay.ChildNodes[i]
+			if !c.Visible || tracked[c] {
+				continue
+			}
+			if n := c.HitTest(x, y); n != nil {
+				return n
+			}
+		}
+		return a.root.HitTest(x, y)
+	}
 	if a.overlayActive() {
 		if n := a.overlay.HitTest(x, y); n != nil {
 			return n
@@ -302,11 +335,14 @@ func (a *App) SetMouseCapture(enabled bool) {
 }
 
 func (a *App) handleKey(k core.KeyEvent) {
+	defer a.reconcileLayers()
 	if k.Key == core.KeyRune && k.Rune == 0 && k.Mods == 0 {
 		return
 	}
 	if k.Mods&core.ModShift != 0 && isSelectionNavKey(k.Key) {
-		a.extendSelectionKey(k.Key)
+		if a.focusInActiveScope() {
+			a.extendSelectionKey(k.Key)
+		}
 		return
 	}
 	if k.Key == core.KeyTab {
@@ -317,11 +353,16 @@ func (a *App) handleKey(k core.KeyEvent) {
 		a.cycleFocus(-1)
 		return
 	}
-	if a.focus != nil && a.focus.HandleKey(&k) {
+	if a.focusInActiveScope() && a.focus.HandleKey(&k) {
 		return
 	}
 	if a.keys.HandleKey(k) {
 		return
+	}
+	if k.Key == core.KeyEsc && a.TopLayer() != nil {
+		if a.CloseTopLayer() {
+			return
+		}
 	}
 	if k.Key == core.KeyRune && k.Mods&(core.ModCtrl|core.ModShift) == core.ModCtrl|core.ModShift && (k.Rune == 'c' || k.Rune == 'C') {
 		a.CopySelection()
@@ -333,9 +374,9 @@ func (a *App) handleKey(k core.KeyEvent) {
 }
 
 func (a *App) cycleFocus(dir int) {
-	scope := a.root
-	if a.overlayActive() {
-		scope = a.overlay
+	scope := a.activeScope()
+	if scope == nil {
+		return
 	}
 	var nodes []*core.Node
 	collectFocusable(scope, &nodes)
@@ -373,6 +414,7 @@ func collectFocusable(n *core.Node, out *[]*core.Node) {
 }
 
 func (a *App) handleMouse(ev *tcell.EventMouse) {
+	defer a.reconcileLayers()
 	x, y := ev.Position()
 	mods := core.Mods(0)
 	if ev.Modifiers()&tcell.ModCtrl != 0 {
@@ -415,6 +457,10 @@ func (a *App) handleMouse(ev *tcell.EventMouse) {
 	}
 	a.mouse.buttons = mask
 	target := a.hitTest(x, y)
+	if action == core.MouseDown && target == nil && a.dismissModalOutside(x, y) {
+		a.mouse.pressTarget = nil
+		return
+	}
 	if action == core.MouseMove {
 		if a.sel.candidate || a.sel.active {
 			if mask&core.MaskLeft != 0 {
@@ -570,6 +616,7 @@ func sendHover(n *core.Node, action core.MouseAction, x, y int) {
 }
 
 func (a *App) render() {
+	a.reconcileLayers()
 	w, h := a.screen.Size()
 	if w <= 0 || h <= 0 {
 		return

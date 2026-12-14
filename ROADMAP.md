@@ -100,7 +100,7 @@ Likely files: `widgets/textarea.go`, `widgets/textarea_test.go`, `textutil/`.
 
 Status: done. `Textarea` soft-wraps at the available cell width (prefers the last space, breaks CJK/wide runes safely), tracks cursor index to visual line/cell, moves up/down across visual lines preserving the preferred column, scrolls vertically by visual lines, and syncs its explicit height to wrapped lines while typing up to `MaxLines`. `NoWrap` keeps horizontal scrolling. Tests cover CJK wrap/cursor, typing growth, scroll visibility, space-preferred wrap, click mapping, and `NoWrap`; the chat demo composer wraps and grows live. IME committed text/paste works; inline pre-edit is documented as a limitation.
 
-### P1-5 Router, panel stack, focus stack (medium-high)
+### P1-5 Router, panel stack, focus stack (done)
 
 Goal: replace ggcode's exclusive panel fields and manual focus restoration.
 
@@ -119,6 +119,8 @@ Acceptance:
 - Demo can switch session/panel without ad-hoc focus bookkeeping.
 
 Likely files: `opentui/app.go`, `widgets/dialog.go`, new `route/` package, demo.
+
+Status: done. `opentui/layers.go` adds `FocusStack` plus a modal/PassThrough `Layer` stack (`PushLayer`, `PopLayer`, `CloseTopLayer`, `TopLayer`, `Layers`) with z-order, outside-click dismissal for partial modals, top-layer key/Tab scoping, and automatic reconciliation when a dialog removes its own root. `Dialog` now participates by pushing its root with `Close: dlg.Close`; the demo no longer stores/restores focus manually and supports opening the palette over a message dialog. `route/route.go` adds a zero-value `route.Stack` (`Home`, `Session`, `Panel`, `Dialog`) used by the demo to track navigation. Tests cover `FocusStack` push/pop/skip-hidden, nested dialogs + Esc unwind + focus restoration, hidden-layer key isolation (including global keymap while modal), Tab scoping, and modal hit testing/backdrop dismissal.
 
 ### P1-6 Golden frames and storybook (medium)
 

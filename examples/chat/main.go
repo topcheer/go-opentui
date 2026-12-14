@@ -8,6 +8,7 @@ import (
 
 	"github.com/topcheer/go-opentui/core"
 	"github.com/topcheer/go-opentui/opentui"
+	"github.com/topcheer/go-opentui/route"
 	"github.com/topcheer/go-opentui/textutil"
 	"github.com/topcheer/go-opentui/widgets"
 )
@@ -85,6 +86,8 @@ type demo struct {
 	paletteCommands []command
 
 	detail *widgets.Dialog
+
+	routes route.Stack
 }
 
 func main() {
@@ -127,6 +130,7 @@ func main() {
 
 	d.build()
 	d.bind()
+	d.routes.Push(route.Route{Kind: route.Session, ID: d.sessions[0].name})
 	d.rebuildRows()
 	d.updateTabs()
 	d.reloadMessages()
@@ -366,9 +370,17 @@ func (d *demo) bind() {
 	km.Bind("ctrl+p", "palette.open")
 	km.On("palette.open", d.openPalette)
 	km.Bind("ctrl+n", "session.new")
-	km.On("session.new", d.newSession)
+	km.On("session.new", func() {
+		if d.detail == nil && d.palette == nil {
+			d.newSession()
+		}
+	})
 	km.Bind("ctrl+l", "chat.clear")
-	km.On("chat.clear", d.clearChat)
+	km.On("chat.clear", func() {
+		if d.detail == nil && d.palette == nil {
+			d.clearChat()
+		}
+	})
 	km.Bind("ctrl+q", "app.quit")
 	km.On("app.quit", d.app.Quit)
 	km.Bind("ctrl+c", "app.quit")
@@ -524,6 +536,7 @@ func (d *demo) switchSession(index int) {
 		return
 	}
 	d.active = index
+	d.routes.Replace(route.Route{Kind: route.Session, ID: d.sessions[index].name})
 	d.updateRows()
 	d.reloadMessages()
 	d.showChat()
@@ -573,6 +586,7 @@ func (d *demo) selectTab(index int) {
 	d.updateTabs()
 	switch index {
 	case 0:
+		d.routes.Replace(route.Route{Kind: route.Session, ID: d.sessions[d.active].name})
 		d.chatView.Visible = true
 		d.placeholderWrap.Visible = false
 		d.chatView.MarkDirty()
@@ -580,6 +594,7 @@ func (d *demo) selectTab(index int) {
 		d.app.Focus(d.composer.Node)
 		d.setStatus("view: chat")
 	case 1:
+		d.routes.Replace(route.Route{Kind: route.Panel, ID: "files"})
 		d.placeholder.SetText("Files view\n\nThis demo keeps the scope to the interaction model.\nEvery panel, row and dialog below is a renderable node with real bounds.")
 		d.placeholderWrap.Visible = true
 		d.chatView.Visible = false
@@ -588,6 +603,7 @@ func (d *demo) selectTab(index int) {
 		d.app.Focus(nil)
 		d.setStatus("view: files")
 	default:
+		d.routes.Replace(route.Route{Kind: route.Panel, ID: "settings"})
 		d.placeholder.SetText("Settings view\n\nHeader, sidebar, transcript, composer and status bar are all flex nodes.\nClick the sidebar to navigate, or press Ctrl+P.")
 		d.placeholderWrap.Visible = true
 		d.chatView.Visible = false
@@ -613,14 +629,9 @@ func (d *demo) setStatus(text string) {
 	d.status.SetText(text)
 }
 
-func (d *demo) restoreFocus() {
-	if d.palette != nil || d.detail != nil {
-		return
-	}
-	if d.activeTab == 0 {
-		d.app.Focus(d.composer.Node)
-	} else {
-		d.app.Focus(nil)
+func (d *demo) popDialogRoute(id string) {
+	if top, ok := d.routes.Top(); ok && top.Kind == route.Dialog && top.ID == id {
+		d.routes.Pop()
 	}
 }
 
@@ -649,7 +660,7 @@ func (d *demo) openMessage(index int) {
 		BorderStyle: core.Style{Fg: d.th.accent},
 		OnClose: func() {
 			d.detail = nil
-			d.restoreFocus()
+			d.popDialogRoute("message.detail")
 		},
 	})
 	scroll := widgets.NewScrollBox("message.detail.scroll", widgets.ScrollBoxOptions{
@@ -679,16 +690,29 @@ func (d *demo) openMessage(index int) {
 	})
 	dlg.Footer.Style.Margin.Top = 1
 	dlg.Footer.AddChild(hint.Node)
-	d.app.Overlay().AddChild(dlg.Root)
+	d.routes.Push(route.Route{Kind: route.Dialog, ID: "message.detail"})
 	d.detail = dlg
-	d.app.Focus(dlg.Root)
+	d.app.PushLayer(dlg.Root, opentui.LayerOptions{Focus: dlg.Root, Close: dlg.Close})
 }
 
 func (d *demo) commands() []command {
 	return []command{
-		{id: "session.new", title: "New session", desc: "Create a fresh conversation", run: d.newSession},
-		{id: "chat.clear", title: "Clear conversation", desc: "Remove messages from the current session", run: d.clearChat},
+		{id: "session.new", title: "New session", desc: "Create a fresh conversation", run: func() {
+			if d.detail != nil {
+				d.detail.Close()
+			}
+			d.newSession()
+		}},
+		{id: "chat.clear", title: "Clear conversation", desc: "Remove messages from the current session", run: func() {
+			if d.detail != nil {
+				d.detail.Close()
+			}
+			d.clearChat()
+		}},
 		{id: "composer.focus", title: "Focus composer", desc: "Jump to the message input", run: func() {
+			if d.detail != nil {
+				d.detail.Close()
+			}
 			d.showChat()
 			d.app.Focus(d.composer.Node)
 		}},
@@ -698,7 +722,7 @@ func (d *demo) commands() []command {
 }
 
 func (d *demo) openPalette() {
-	if d.palette != nil || d.detail != nil {
+	if d.palette != nil {
 		return
 	}
 	d.paletteCommands = d.commands()
@@ -712,7 +736,7 @@ func (d *demo) openPalette() {
 			d.palette = nil
 			d.paletteFilter = nil
 			d.paletteSelect = nil
-			d.restoreFocus()
+			d.popDialogRoute("palette")
 		},
 	})
 	filter := widgets.NewInput("palette.filter", widgets.InputOptions{
@@ -744,12 +768,12 @@ func (d *demo) openPalette() {
 	dlg.Footer.Style.Margin.Top = 1
 	dlg.Footer.AddChild(hint.Node)
 
-	d.app.Overlay().AddChild(dlg.Root)
+	d.routes.Push(route.Route{Kind: route.Dialog, ID: "palette"})
 	d.palette = dlg
 	d.paletteFilter = filter
 	d.paletteSelect = sel
 	d.filterPalette("")
-	d.app.Focus(filter.Node)
+	d.app.PushLayer(dlg.Root, opentui.LayerOptions{Focus: filter.Node, Close: dlg.Close})
 }
 
 func (d *demo) filterPalette(query string) {

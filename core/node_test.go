@@ -63,3 +63,27 @@ func TestDirtyPropagation(t *testing.T) {
 		t.Fatalf("calls %d", calls)
 	}
 }
+
+func TestHiddenNodeDoesNotHandleKeys(t *testing.T) {
+	root := NewNode("root")
+	child := NewNode("child")
+	root.AddChild(child)
+	handled := 0
+	child.KeyFunc = func(n *Node, ev *KeyEvent) bool {
+		handled++
+		return true
+	}
+	ev := &KeyEvent{Key: KeyRune, Rune: 'a'}
+	if !child.HandleKey(ev) || handled != 1 {
+		t.Fatal("visible node should handle keys")
+	}
+	root.Visible = false
+	if child.HandleKey(ev) || handled != 1 {
+		t.Fatal("node under hidden ancestor must not handle keys")
+	}
+	root.Visible = true
+	child.Visible = false
+	if child.HandleKey(ev) || handled != 1 {
+		t.Fatal("hidden node must not handle keys")
+	}
+}

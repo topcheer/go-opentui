@@ -191,6 +191,11 @@ func (n *Node) HandleEvent(ev *Event) bool {
 
 func (n *Node) HandleKey(ev *KeyEvent) bool {
 	for cur := n; cur != nil; cur = cur.ParentNode {
+		if !cur.Visible {
+			return false
+		}
+	}
+	for cur := n; cur != nil; cur = cur.ParentNode {
 		if cur.KeyFunc != nil && cur.KeyFunc(cur, ev) {
 			return true
 		}

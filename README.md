@@ -53,7 +53,7 @@ This repository is an MVP / foundation, not a finished OpenTUI port. What works 
 | IME composition polish | planned |
 | Images (sixel/kitty graphics) | planned |
 | Full Yoga parity | planned |
-| Router / panel / focus stack | planned |
+| Router / panel / focus stack | done |
 
 ## Architecture
 

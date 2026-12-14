@@ -11,8 +11,8 @@ Git: initialized; milestone commits on `main` (no remote yet).
 
 - Feasibility is validated: a retained renderable tree on tcell reproduces the opencode/OpenTUI interaction model (per-node hit testing, hover, clicks, wheel, dialogs, shared keyboard/mouse commands).
 - The library MVP and an interactive demo exist and pass the test suite.
-- Phase 1 is in progress: `VirtualList`, `Textarea`, `Markdown` + `CodeBlock`, and cell-level selection/copy are implemented and wired into the demo.
-- Next blockers for ggcode parity: routing/focus-stack abstractions and IME composition polish. See `ROADMAP.md`.
+- Phase 1 is in progress: `VirtualList`, `Textarea`, `Markdown` + `CodeBlock`, cell-level selection/copy, and the focus/panel/route stacks are implemented and wired into the demo.
+- Next blockers for ggcode parity: IME composition polish and golden-frame/storybook tooling. See `ROADMAP.md`.
 
 ## Verification (current tree)
 
@@ -36,6 +36,7 @@ Interactive smoke test (tmux, 100x30 and 70x22):
 - `Enter` sends and the virtual list appends + sticks to bottom
 - terminal resize re-flows the layout
 - a long CJK composer line soft-wraps, grows up to `MaxLines`, and reflows on resize
+- opening the palette over a message dialog and pressing Esc returns focus to the dialog, then to the composer
 - quit is clean, no panic
 
 Run it:
@@ -69,6 +70,7 @@ Keys in the demo: `Ctrl+P` palette, `Ctrl+N` new session, `Ctrl+L` clear, `Ctrl+
 - Rendering: layout → draw buffer → blit → cursor → `tcell.Show()`.
 - Mouse state machine: down/up/click, double-click count, hover enter/leave along old/new paths, wheel, drag button state, scrollbar drag support via widgets.
 - Focus/Tab traversal, cursor placement, overlay layer, per-application keymap.
+- Focus stack and panel/layer stack (`opentui/layers.go`): `FocusStack.Push/Pop`, `PushLayer/PopLayer/CloseTopLayer/TopLayer/Layers`, modal vs `PassThrough` hit testing, z-order (newest layer draws and hits first), Esc unwinds the top layer, and detached dialog roots reconcile automatically with focus restoration. Key and Tab routing are scoped to the active top layer; global keymap commands still fire while a modal is open. `route.Stack` provides a small app-level navigation stack.
 - `App.Post` for UI-thread mutations; `RequestRender` coalescing.
 - `App.LinkAt(x, y)` returns hyperlink metadata from the last rendered cell buffer.
 - Cell-level selection state in `App`: drag-select with left button, reverse/selection highlight applied after root+overlay draw, copy on release, `Ctrl+Shift+C` copy, Shift+arrows/Home/End keyboard extension from the focused cursor, `App.SelectionActive/SelectionText/ClearSelection/CopySelection`. Drag selection suppresses click synthesis (including <=2-cell drags) while normal clicks still work.
@@ -100,12 +102,13 @@ Keys in the demo: `Ctrl+P` palette, `Ctrl+N` new session, `Ctrl+L` clear, `Ctrl+
 
 ### Tests
 
-- `core`: hit testing/z-order, bubbling, dirty propagation, buffer wide runes/clipping/links/resize, selection extraction (reverse ranges, trailing trim, CJK/emoji) and highlight toggling.
+- `core`: hit testing/z-order, bubbling, dirty propagation, hidden-node key isolation, buffer wide runes/clipping/links/resize, selection extraction (reverse ranges, trailing trim, CJK/emoji) and highlight toggling.
 - `layout`: row/column, grow, justify/align, percent/min/max, absolute, margin, space-between.
 - `textutil`: widths, word/char wrapping, truncation.
 - `keymap`: binding/dispatch and key string normalization.
 - `widgets`: input editing, select hover/click/disabled, scrollbox offsets/sticky/clamp, virtual list visible ranges/sticky/reload/incremental append/width cache/ItemChanged/10k scroll bounds, textarea editing/submit/vertical movement/height clamp/soft wrap CJK/word wrap/click mapping/NoWrap horizontal scroll, markdown block/inline parsing/CJK wrapping/links/height parity, codeblock label/numbers/wrapping/highlight/truncate.
-- `opentui`: render text, mouse click+hover, drag selection copy + click suppression, scrollbar drag non-selection, keyboard selection + Ctrl+Shift+C, mouse motion flags, key routing/focus/keymap, markdown link click through the app with buffer link metadata, full run loop with a simulation screen.
+- `opentui`: render text, mouse click+hover, drag selection copy + click suppression, scrollbar drag non-selection, keyboard selection + Ctrl+Shift+C, mouse motion flags, key routing/focus/keymap, markdown link click through the app with buffer link metadata, focus stack push/pop, nested dialogs/Esc unwind/focus restoration, hidden-layer key isolation, modal layer hit testing/backdrop dismiss, full run loop with a simulation screen.
+- `route`: stack push/pop/replace/top/len/all-copy/clear.
 
 ## Known gaps
 
@@ -113,7 +116,7 @@ Keys in the demo: `Ctrl+P` palette, `Ctrl+N` new session, `Ctrl+L` clear, `Ctrl+
 
 1. **Diff/table/line-number widgets are missing.** Markdown/code blocks are done, but there is no standalone diff viewer, column table widget, or reusable line-number gutter component yet.
 2. **Text selection is cell-level and not yet wired into every widget.** Drag selection works on transcript/content nodes and copies via OSC52 + platform fallback; widgets that consume `MouseDown` (Input/Textarea/Dialog card/scrollbars) do not start a drag selection. Keyboard selection extends from the focused cursor/cell. Workaround for arbitrary text: `-mouse=false` (or `SetMouseCapture(false)`) for native terminal selection.
-3. **No router/panel/focus stack.** Navigation lives in demo application state; dialogs restore focus manually through `OnClose`; panels are not a library abstraction.
+3. **Route/view binding is still application-owned.** `route.Stack` tracks navigation and `opentui` layers handle focus, z-order, and key isolation, but the demo still maps route IDs to widget visibility by hand; there is no generic route-to-view binder yet.
 4. **VirtualList still measures every row on width change.** Append is now incremental and past widths are cached (bounded to a few layouts), so scrolling and growing a long session avoid O(n) work; switching to a never-seen width still measures all rows once. `ItemChanged(index)` re-measures one row and updates prefix sums in O(n - index); bulk changes should use `Invalidate()`.
 5. **No IME composition UI.** Committed text and paste work (including soft-wrapped CJK input), but an inline pre-edit/composition view is not implemented.
 6. **Layout runs on every render.** There is no dirty-subtree layout cache or viewport culling above VirtualList.
@@ -143,8 +146,7 @@ Keys in the demo: `Ctrl+P` palette, `Ctrl+N` new session, `Ctrl+L` clear, `Ctrl+
 
 ## Immediate next actions
 
-1. Add router/panel stack + focus stack (`P1-5`).
-2. Add golden frames + storybook (`P1-6`).
-3. Add Diff/TextTable/LineNumber widgets (`P1-7`), then start the ggcode `internal/tui2` shell spike (`P2-1`).
+1. Add golden frames + storybook (`P1-6`).
+2. Add Diff/TextTable/LineNumber widgets (`P1-7`), then start the ggcode `internal/tui2` shell spike (`P2-1`).
 
 Detailed task scopes, acceptance criteria and ordering are in `ROADMAP.md`.
