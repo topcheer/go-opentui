@@ -89,10 +89,15 @@ type demo struct {
 
 func main() {
 	mouse := flag.Bool("mouse", true, "enable terminal mouse capture")
+	motion := flag.String("motion", "all", "mouse motion mode: all (hover) or cell (drag only)")
 	flag.Parse()
 
 	d := &demo{th: darkTheme()}
-	d.app = opentui.New(opentui.Options{Mouse: *mouse, Title: "go-opentui · chat demo"})
+	opts := opentui.Options{Mouse: *mouse, Title: "go-opentui · chat demo"}
+	if *motion == "cell" {
+		opts.MouseMotion = opentui.MouseMotionCell
+	}
+	d.app = opentui.New(opts)
 	d.sessions = []*session{
 		{
 			name: "welcome",
@@ -339,6 +344,7 @@ func (d *demo) buildStatus() *core.Node {
 
 	bar.AddChild(d.hint("ctrl+p palette", "palette.open").Node)
 	bar.AddChild(d.hint("ctrl+n new", "session.new").Node)
+	bar.AddChild(d.hint("copy ctrl+shift+c", "selection.copy").Node)
 	bar.AddChild(d.hint("ctrl+q quit", "app.quit").Node)
 	return bar
 }
@@ -366,6 +372,14 @@ func (d *demo) bind() {
 	km.Bind("ctrl+q", "app.quit")
 	km.On("app.quit", d.app.Quit)
 	km.Bind("ctrl+c", "app.quit")
+	km.Bind("ctrl+shift+c", "selection.copy")
+	km.On("selection.copy", func() {
+		if d.app.CopySelection() {
+			d.setStatus("copied · " + textutil.Truncate(d.app.SelectionText(), 40, "…"))
+		} else {
+			d.setStatus("nothing selected · drag over text to select")
+		}
+	})
 }
 
 func (d *demo) rebuildRows() {

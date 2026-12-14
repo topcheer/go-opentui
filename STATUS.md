@@ -11,8 +11,8 @@ Git: initialized, **no commits yet**; all files are untracked.
 
 - Feasibility is validated: a retained renderable tree on tcell reproduces the opencode/OpenTUI interaction model (per-node hit testing, hover, clicks, wheel, dialogs, shared keyboard/mouse commands).
 - The library MVP and an interactive demo exist and pass the test suite.
-- Phase 1 is in progress: `VirtualList`, `Textarea`, and now `Markdown` + `CodeBlock` are implemented and wired into the demo.
-- Next blockers for ggcode parity: text selection/copy, incremental `VirtualList` heights, and routing/focus-stack abstractions. See `ROADMAP.md`.
+- Phase 1 is in progress: `VirtualList`, `Textarea`, `Markdown` + `CodeBlock`, and cell-level selection/copy are implemented and wired into the demo.
+- Next blockers for ggcode parity: incremental `VirtualList` heights, Textarea soft wrap, and routing/focus-stack abstractions. See `ROADMAP.md`.
 
 ## Verification (current tree)
 
@@ -70,6 +70,9 @@ Keys in the demo: `Ctrl+P` palette, `Ctrl+N` new session, `Ctrl+L` clear, `Ctrl+
 - Focus/Tab traversal, cursor placement, overlay layer, per-application keymap.
 - `App.Post` for UI-thread mutations; `RequestRender` coalescing.
 - `App.LinkAt(x, y)` returns hyperlink metadata from the last rendered cell buffer.
+- Cell-level selection state in `App`: drag-select with left button, reverse/selection highlight applied after root+overlay draw, copy on release, `Ctrl+Shift+C` copy, Shift+arrows/Home/End keyboard extension from the focused cursor, `App.SelectionActive/SelectionText/ClearSelection/CopySelection`. Drag selection suppresses click synthesis (including <=2-cell drags) while normal clicks still work.
+- Clipboard: tcell `SetClipboard` (OSC52) plus platform tool fallback (`pbcopy`, `clip`, `wl-copy`, `xclip`, `xsel`) when running on a real screen.
+- `Options.MouseMotion` (`MouseMotionAll` default, `MouseMotionCell` for drag-only reports) and `App.SetMouseCapture(bool)` runtime toggle for native terminal selection.
 
 ### Widgets (`widgets/`)
 
@@ -96,19 +99,19 @@ Keys in the demo: `Ctrl+P` palette, `Ctrl+N` new session, `Ctrl+L` clear, `Ctrl+
 
 ### Tests
 
-- `core`: hit testing/z-order, bubbling, dirty propagation, buffer wide runes/clipping/links/resize.
+- `core`: hit testing/z-order, bubbling, dirty propagation, buffer wide runes/clipping/links/resize, selection extraction (reverse ranges, trailing trim, CJK/emoji) and highlight toggling.
 - `layout`: row/column, grow, justify/align, percent/min/max, absolute, margin, space-between.
 - `textutil`: widths, word/char wrapping, truncation.
 - `keymap`: binding/dispatch and key string normalization.
 - `widgets`: input editing, select hover/click/disabled, scrollbox offsets/sticky/clamp, virtual list visible ranges/sticky/reload, textarea editing/submit/vertical movement/height clamp, markdown block/inline parsing/CJK wrapping/links/height parity, codeblock label/numbers/wrapping/highlight/truncate.
-- `opentui`: render text, mouse click+hover, key routing/focus/keymap, markdown link click through the app with buffer link metadata, full run loop with a simulation screen.
+- `opentui`: render text, mouse click+hover, drag selection copy + click suppression, scrollbar drag non-selection, keyboard selection + Ctrl+Shift+C, mouse motion flags, key routing/focus/keymap, markdown link click through the app with buffer link metadata, full run loop with a simulation screen.
 
 ## Known gaps
 
 ### Priority 1 — blocks ggcode shell parity
 
 1. **Diff/table/line-number widgets are missing.** Markdown/code blocks are done, but there is no standalone diff viewer, column table widget, or reusable line-number gutter component yet.
-2. **Text selection/copy is missing.** Mouse capture is all-motion; there is no drag selection, no copy-on-select, no keyboard selection. Workaround: run the demo with `-mouse=false`.
+2. **Text selection is cell-level and not yet wired into every widget.** Drag selection works on transcript/content nodes and copies via OSC52 + platform fallback; widgets that consume `MouseDown` (Input/Textarea/Dialog card/scrollbars) do not start a drag selection. Keyboard selection extends from the focused cursor/cell. Workaround for arbitrary text: `-mouse=false` (or `SetMouseCapture(false)`) for native terminal selection.
 3. **No router/panel/focus stack.** Navigation lives in demo application state; dialogs restore focus manually through `OnClose`; panels are not a library abstraction.
 4. **VirtualList append is O(n).** Every count/width change recomputes all row heights in `recompute`; acceptable for the demo, not for very long sessions. Heights are also computed eagerly, even if only a few rows are visible.
 5. **Textarea has no soft wrap.** Long lines scroll horizontally; vertical movement is logical-line based. Shift+Enter is terminal-dependent; `Ctrl+J` is the portable newline (documented in the placeholder).
@@ -123,6 +126,7 @@ Keys in the demo: `Ctrl+P` palette, `Ctrl+N` new session, `Ctrl+L` clear, `Ctrl+
 - `VirtualList.OnLayout` adds/removes children, which marks dirty and can cause one extra frame per scroll/count change.
 - The demo's `messageHeight` duplicates the text-wrap calculation used by `Text`; these must stay in sync or rows clip/gap.
 - `Select` is not scrollable inside dialogs; many commands will overflow.
+- Selection coordinates are screen cells; scrolling the underlying content does not move an existing selection. A new press clears it.
 - `Textarea.SetValue` does not call `OnChange`.
 - `App` has one mouse mode (`MouseMotionEvents`) when mouse is enabled; no `cell-motion` option or runtime toggle.
 - Double-click is exposed as `ClickCount == 2`, not a separate `MouseDoubleClick` action.
@@ -139,10 +143,9 @@ Keys in the demo: `Ctrl+P` palette, `Ctrl+N` new session, `Ctrl+L` clear, `Ctrl+
 
 ## Immediate next actions
 
-1. Implement buffer-level text selection + OSC52 copy (`P1-2`).
-2. Optimize `VirtualList` append/height caching (`P1-3`) before porting real session histories.
-3. Add Textarea soft wrap (`P1-4`).
-4. Add router/panel stack + focus stack (`P1-5`).
-5. Add Diff/TextTable/LineNumber widgets (`P1-7`), then start the ggcode `internal/tui2` shell spike (`P2-1`).
+1. Optimize `VirtualList` append/height caching (`P1-3`) before porting real session histories.
+2. Add Textarea soft wrap (`P1-4`).
+3. Add router/panel stack + focus stack (`P1-5`).
+4. Add Diff/TextTable/LineNumber widgets (`P1-7`), then start the ggcode `internal/tui2` shell spike (`P2-1`).
 
 Detailed task scopes, acceptance criteria and ordering are in `ROADMAP.md`.

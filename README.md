@@ -8,7 +8,7 @@ The goal is simple: make **clicking, hovering, scrolling and navigating a termin
 go run ./examples/chat
 ```
 
-Try the sidebar, tabs, transcript rows, wheel scrolling, the scrollbar, `Ctrl+P`, `Ctrl+N`, `Ctrl+L`, `Tab`, `Enter` to send, `Ctrl+J` for a newline, and terminal resizing. Pass `-mouse=false` if you want the terminal's native text selection instead of mouse capture.
+Try the sidebar, tabs, transcript rows, wheel scrolling, the scrollbar, drag-select + `Ctrl+Shift+C` to copy, `Ctrl+P`, `Ctrl+N`, `Ctrl+L`, `Tab`, `Enter` to send, `Ctrl+J` for a newline, and terminal resizing. Pass `-mouse=false` if you want the terminal's native text selection instead of mouse capture, or `-motion=cell` to request drag-only mouse reports (no hover motion).
 
 Project docs: [STATUS.md](STATUS.md) (verified state and known gaps), [ROADMAP.md](ROADMAP.md) (ordered tasks with acceptance criteria), [AGENTS.md](AGENTS.md) (agent handoff rules), [DESIGN.md](DESIGN.md) (architecture and ggcode migration plan).
 
@@ -23,6 +23,7 @@ go-opentui reimplements that model in pure Go on top of [tcell](https://github.c
 - Native-grade mouse dispatch: down/up/click/double-click, hover enter/leave, wheel, drag, per-node handlers, bubbling
 - Focus management, Tab traversal, cursor placement
 - ScrollBox with wheel, draggable scrollbar, sticky bottom
+- Text selection with mouse drag or Shift+arrows/Home/End, reverse highlight, copy on release and `Ctrl+Shift+C` (OSC52 + platform clipboard fallback)
 - VirtualList with variable row heights, visible-only building, sticky bottom
 - Text with word/char wrapping, CJK/emoji widths, truncation, alignment, hyperlinks
 - Input, Textarea, Button, Card, Select, Dialog and command palette building blocks
@@ -48,7 +49,7 @@ This repository is an MVP / foundation, not a finished OpenTUI port. What works 
 | tcell backend + simulation tests | done |
 | Markdown / code rendering | done |
 | Diff / table / standalone line numbers | planned |
-| Text selection / copy | planned |
+| Text selection / copy | done |
 | IME composition polish | planned |
 | Images (sixel/kitty graphics) | planned |
 | Full Yoga parity | planned |
@@ -109,6 +110,8 @@ Not yet: flex wrap, aspect ratio, display none, nested percentage edge cases, ba
 - `ClickCount == 2` is reported for a second click within 420 ms
 - Wheel events bubble, so a row can stay transparent while its ScrollBox handles scrolling
 - Drag: `MouseMove` carries the pressed button mask; scrollbar drag is built in
+- Cell-level selection: left-button drag selects rendered text (including wide CJK/emoji runes), copies on release, suppresses accidental clicks; Shift+arrows/Home/End extend the selection from the focused cursor; `Ctrl+Shift+C` re-copies
+- `Options.MouseMotion`: `MouseMotionAll` (default, hover) or `MouseMotionCell` (drag/button events only); `App.SetMouseCapture(false)` returns to native terminal selection at runtime
 
 ## Testing
 

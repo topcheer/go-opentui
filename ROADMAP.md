@@ -33,7 +33,7 @@ Likely files: `widgets/markdown.go`, `widgets/codeblock.go`, `widgets/markdown_t
 
 Status: done. `widgets.Markdown`, `widgets.CodeBlock`, `widgets.MarkdownHeight`, shared rich-line layout and link click routing are implemented; demo assistant messages render Markdown and clicking a link updates the status bar.
 
-### P1-2 Selection and clipboard (high)
+### P1-2 Selection and clipboard (done)
 
 Goal: drag-select transcript text and copy it, without breaking normal clicks.
 
@@ -53,6 +53,8 @@ Acceptance:
 - Documented shortcut in README and demo footer.
 
 Likely files: `core/buffer.go`, `opentui/app.go`, `widgets/virtual_list.go`, `widgets/scrollbox.go`, tests.
+
+Status: done. Cell-level selection lives in `core.Buffer` (`ExtractSelection`, `HighlightSelection`, wide-rune aware), mouse drag + keyboard Shift navigation + copy-on-release + `Ctrl+Shift+C` live in `opentui` (`selection.go`), clipboard uses tcell OSC52 plus platform fallback, and `Options.MouseMotion` / `App.SetMouseCapture` cover drag-only reports and native-selection bypass.
 
 ### P1-3 VirtualList incremental heights (medium-high)
 

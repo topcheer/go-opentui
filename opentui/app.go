@@ -11,10 +11,24 @@ import (
 	"github.com/topcheer/go-opentui/layout"
 )
 
+// MouseMotion selects which terminal mouse-motion reports are requested.
+type MouseMotion uint8
+
+const (
+	// MouseMotionAll reports every motion event, enabling hover tracking
+	// (terminal mode 1003). This is the default.
+	MouseMotionAll MouseMotion = iota
+	// MouseMotionCell reports button presses and drags only, without idle
+	// motion events. Hover styling is not delivered in this mode.
+	MouseMotionCell
+)
+
 type Options struct {
-	Mouse  bool
-	Title  string
-	Screen tcell.Screen
+	Mouse          bool
+	MouseMotion    MouseMotion
+	SelectionStyle core.Style
+	Title          string
+	Screen         tcell.Screen
 }
 
 type mouseState struct {
@@ -48,6 +62,7 @@ type App struct {
 
 	pasting bool
 	mouse   mouseState
+	sel     selectionState
 }
 
 func New(opts Options) *App {
@@ -182,7 +197,7 @@ func (a *App) Run() error {
 	a.screen.EnablePaste()
 	a.screen.EnableFocus()
 	if a.opts.Mouse {
-		a.screen.EnableMouse(tcell.MouseMotionEvents)
+		a.screen.EnableMouse(a.mouseFlags()...)
 	}
 	a.render()
 	a.readyOn.Do(func() { close(a.ready) })
@@ -265,8 +280,33 @@ func (a *App) hitTest(x, y int) *core.Node {
 	return a.root.HitTest(x, y)
 }
 
+func (a *App) mouseFlags() []tcell.MouseFlags {
+	if a.opts.MouseMotion == MouseMotionCell {
+		return []tcell.MouseFlags{tcell.MouseButtonEvents, tcell.MouseDragEvents}
+	}
+	return []tcell.MouseFlags{tcell.MouseMotionEvents}
+}
+
+// SetMouseCapture turns terminal mouse capture on or off at runtime. Turning
+// capture off restores the terminal's native text selection; the application
+// stops receiving mouse events until capture is enabled again.
+func (a *App) SetMouseCapture(enabled bool) {
+	if a.screen == nil || !a.running.Load() {
+		return
+	}
+	if enabled {
+		a.screen.EnableMouse(a.mouseFlags()...)
+	} else {
+		a.screen.DisableMouse()
+	}
+}
+
 func (a *App) handleKey(k core.KeyEvent) {
 	if k.Key == core.KeyRune && k.Rune == 0 && k.Mods == 0 {
+		return
+	}
+	if k.Mods&core.ModShift != 0 && isSelectionNavKey(k.Key) {
+		a.extendSelectionKey(k.Key)
 		return
 	}
 	if k.Key == core.KeyTab {
@@ -281,6 +321,10 @@ func (a *App) handleKey(k core.KeyEvent) {
 		return
 	}
 	if a.keys.HandleKey(k) {
+		return
+	}
+	if k.Key == core.KeyRune && k.Mods&(core.ModCtrl|core.ModShift) == core.ModCtrl|core.ModShift && (k.Rune == 'c' || k.Rune == 'C') {
+		a.CopySelection()
 		return
 	}
 	if k.Key == core.KeyRune && k.Mods&core.ModCtrl != 0 && (k.Rune == 'c' || k.Rune == 'C') {
@@ -372,7 +416,14 @@ func (a *App) handleMouse(ev *tcell.EventMouse) {
 	a.mouse.buttons = mask
 	target := a.hitTest(x, y)
 	if action == core.MouseMove {
-		a.updateHover(target, x, y)
+		if a.sel.candidate || a.sel.active {
+			if mask&core.MaskLeft != 0 {
+				a.dragSelection(core.CellPos{X: x, Y: y})
+			}
+		}
+		if !a.sel.active {
+			a.updateHover(target, x, y)
+		}
 		a.sendMouse(target, core.MouseEvent{
 			Action:  core.MouseMove,
 			X:       x,
@@ -382,13 +433,62 @@ func (a *App) handleMouse(ev *tcell.EventMouse) {
 		})
 		return
 	}
-	if target == nil {
-		if action == core.MouseUp {
-			a.mouse.pressTarget = nil
+	if action == core.MouseUp {
+		if target != nil {
+			a.sendMouse(target, core.MouseEvent{
+				Action:  core.MouseUp,
+				X:       x,
+				Y:       y,
+				Button:  button,
+				Buttons: mask,
+				Mods:    mods,
+			})
 		}
+		if a.finishSelection(button == core.ButtonLeft) {
+			a.mouse.pressTarget = nil
+			return
+		}
+		a.sel.candidate = false
+		if target == nil {
+			a.mouse.pressTarget = nil
+			return
+		}
+		press := a.mouse.pressTarget
+		if press == nil || press != target {
+			a.mouse.pressTarget = nil
+			return
+		}
+		dist := abs(x-a.mouse.pressX) + abs(y-a.mouse.pressY)
+		if dist > 2 || button != a.mouse.pressButton {
+			a.mouse.pressTarget = nil
+			return
+		}
+		count := 1
+		now := time.Now()
+		if a.mouse.lastTarget == target && now.Sub(a.mouse.lastClick) < 420*time.Millisecond {
+			count = 2
+		}
+		a.sendMouse(target, core.MouseEvent{
+			Action:     core.MouseClick,
+			X:          x,
+			Y:          y,
+			Button:     button,
+			Buttons:    mask,
+			Mods:       mods,
+			ClickCount: count,
+		})
+		a.mouse.lastTarget = target
+		a.mouse.lastClick = now
+		a.mouse.pressTarget = nil
+		return
+	}
+	if target == nil {
 		return
 	}
 	if action == core.MouseDown {
+		if button == core.ButtonLeft {
+			a.beginSelection(core.CellPos{X: x, Y: y})
+		}
 		if f := target.FocusableNode(); f != nil {
 			a.Focus(f)
 		}
@@ -396,7 +496,7 @@ func (a *App) handleMouse(ev *tcell.EventMouse) {
 		a.mouse.pressX = x
 		a.mouse.pressY = y
 		a.mouse.pressButton = button
-		a.sendMouse(target, core.MouseEvent{
+		consumed := a.sendMouse(target, core.MouseEvent{
 			Action:  core.MouseDown,
 			X:       x,
 			Y:       y,
@@ -404,52 +504,20 @@ func (a *App) handleMouse(ev *tcell.EventMouse) {
 			Buttons: mask,
 			Mods:    mods,
 		})
+		if button == core.ButtonLeft && !consumed {
+			a.sel.candidate = true
+		}
 		return
 	}
-	a.sendMouse(target, core.MouseEvent{
-		Action:  core.MouseUp,
-		X:       x,
-		Y:       y,
-		Button:  button,
-		Buttons: mask,
-		Mods:    mods,
-	})
-	press := a.mouse.pressTarget
-	if press == nil || press != target {
-		a.mouse.pressTarget = nil
-		return
-	}
-	dist := abs(x-a.mouse.pressX) + abs(y-a.mouse.pressY)
-	if dist > 2 || button != a.mouse.pressButton {
-		a.mouse.pressTarget = nil
-		return
-	}
-	count := 1
-	now := time.Now()
-	if a.mouse.lastTarget == target && now.Sub(a.mouse.lastClick) < 420*time.Millisecond {
-		count = 2
-	}
-	a.sendMouse(target, core.MouseEvent{
-		Action:     core.MouseClick,
-		X:          x,
-		Y:          y,
-		Button:     button,
-		Buttons:    mask,
-		Mods:       mods,
-		ClickCount: count,
-	})
-	a.mouse.lastTarget = target
-	a.mouse.lastClick = now
-	a.mouse.pressTarget = nil
 }
 
-func (a *App) sendMouse(target *core.Node, m core.MouseEvent) {
+func (a *App) sendMouse(target *core.Node, m core.MouseEvent) bool {
 	if target == nil {
-		return
+		return false
 	}
 	m.Target = target
 	ev := core.Event{Type: core.EventMouse, Mouse: m}
-	target.HandleEvent(&ev)
+	return target.HandleEvent(&ev)
 }
 
 func (a *App) updateHover(target *core.Node, x, y int) {
@@ -517,6 +585,13 @@ func (a *App) render() {
 	if a.overlayActive() {
 		layout.Compute(a.overlay, w, h)
 		a.overlay.Draw(&ctx)
+	}
+	if a.sel.active {
+		st := a.opts.SelectionStyle
+		if !selectionStyleSet(st) {
+			st = core.Style{Reverse: true}
+		}
+		a.buf.HighlightSelection(a.sel.anchor, a.sel.focus, st)
 	}
 	a.blit(w, h)
 	if a.focus != nil {

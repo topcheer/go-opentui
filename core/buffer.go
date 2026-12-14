@@ -1,6 +1,10 @@
 package core
 
-import "github.com/rivo/uniseg"
+import (
+	"strings"
+
+	"github.com/rivo/uniseg"
+)
 
 type Cell struct {
 	Text  string
@@ -8,6 +12,12 @@ type Cell struct {
 	Style Style
 	Link  string
 	Cont  bool
+}
+
+// CellPos is a cell coordinate inside a Buffer.
+type CellPos struct {
+	X int
+	Y int
 }
 
 type Buffer struct {
@@ -177,6 +187,123 @@ func (b *Buffer) Lines() []string {
 	out := make([]string, b.H)
 	for y := 0; y < b.H; y++ {
 		out[y] = b.Line(y)
+	}
+	return out
+}
+
+// SelectionRange clamps and orders two cell positions into a visible range,
+// expanding a start that lands on the continuation cell of a wide rune so the
+// whole glyph is included.
+func (b *Buffer) SelectionRange(a, c CellPos) (CellPos, CellPos) {
+	if b == nil || b.W <= 0 || b.H <= 0 {
+		return CellPos{}, CellPos{}
+	}
+	a = b.clampCellPos(a)
+	c = b.clampCellPos(c)
+	if c.Y < a.Y || (c.Y == a.Y && c.X < a.X) {
+		a, c = c, a
+	}
+	if a.X > 0 && b.Cells[a.Y*b.W+a.X].Cont {
+		a.X--
+	}
+	return a, c
+}
+
+func (b *Buffer) clampCellPos(p CellPos) CellPos {
+	if p.X < 0 {
+		p.X = 0
+	}
+	if p.X >= b.W {
+		p.X = b.W - 1
+	}
+	if p.Y < 0 {
+		p.Y = 0
+	}
+	if p.Y >= b.H {
+		p.Y = b.H - 1
+	}
+	return p
+}
+
+// ExtractSelection returns the text covered by the inclusive cell range
+// between a and c. Lines are joined with "\n" and trailing spaces per line are
+// trimmed. Wide runes (CJK/emoji) are emitted once as their grapheme text.
+func (b *Buffer) ExtractSelection(a, c CellPos) string {
+	if b == nil || b.W <= 0 || b.H <= 0 {
+		return ""
+	}
+	a, c = b.SelectionRange(a, c)
+	lines := make([]string, 0, c.Y-a.Y+1)
+	for y := a.Y; y <= c.Y; y++ {
+		x0, x1 := 0, b.W-1
+		if y == a.Y {
+			x0 = a.X
+		}
+		if y == c.Y {
+			x1 = c.X
+		}
+		var sb strings.Builder
+		for x := x0; x <= x1; x++ {
+			cell := b.Cells[y*b.W+x]
+			if cell.Cont || cell.Width <= 0 || cell.Text == "" {
+				continue
+			}
+			sb.WriteString(cell.Text)
+		}
+		lines = append(lines, strings.TrimRight(sb.String(), " "))
+	}
+	return strings.Join(lines, "\n")
+}
+
+// HighlightSelection applies a selection style over the inclusive cell range.
+// A Reverse selection toggles the cell's Reverse flag so already-reversed cells
+// stay visibly distinct from their neighbours.
+func (b *Buffer) HighlightSelection(a, c CellPos, sel Style) {
+	if b == nil || b.W <= 0 || b.H <= 0 {
+		return
+	}
+	a, c = b.SelectionRange(a, c)
+	for y := a.Y; y <= c.Y; y++ {
+		x0, x1 := 0, b.W-1
+		if y == a.Y {
+			x0 = a.X
+		}
+		if y == c.Y {
+			x1 = c.X
+		}
+		for x := x0; x <= x1; x++ {
+			cell := &b.Cells[y*b.W+x]
+			cell.Style = applySelectionStyle(cell.Style, sel)
+			if cell.Cont && x > 0 {
+				lead := &b.Cells[y*b.W+x-1]
+				lead.Style = cell.Style
+			}
+		}
+	}
+}
+
+func applySelectionStyle(base, sel Style) Style {
+	out := base
+	if !sel.Fg.IsDefault() {
+		out.Fg = sel.Fg
+	}
+	if !sel.Bg.IsDefault() {
+		out.Bg = sel.Bg
+	}
+	if sel.Bold {
+		out.Bold = true
+	}
+	if sel.Dim {
+		out.Dim = true
+	}
+	if sel.Italic {
+		out.Italic = true
+	}
+	if sel.Underline {
+		out.Underline = true
+	}
+	if sel.Reverse {
+		out.Reverse = !out.Reverse
 	}
 	return out
 }

@@ -53,7 +53,8 @@ done
 - `MouseEnter` / `MouseLeave` are delivered directly to the affected nodes (not bubbled); hover styling belongs in `EventFunc`.
 - A click is synthesized from press/release on the same node within 2 cells; a second click within 420 ms sets `ClickCount = 2`.
 - Dialogs currently restore focus manually through `DialogOptions.OnClose`. There is no focus stack yet (see ROADMAP).
-- Mouse capture is enabled by `Options.Mouse`. `go run ./examples/chat -mouse=false` restores terminal-native text selection.
+- Mouse capture is enabled by `Options.Mouse`. `go run ./examples/chat -mouse=false` restores terminal-native text selection; `-motion=cell` requests drag-only motion (no hover). `App.SetMouseCapture(bool)` toggles at runtime.
+- Drag selection is cell-buffer based: a left drag past the anchor cell activates it and suppresses click synthesis; releasing copies to clipboard; `Ctrl+Shift+C` copies again. Widgets that consume `MouseDown` (scrollbar, Input/Textarea, Dialog card) do not begin drag selection. Shift+arrows/Home/End extend a selection from the focused cursor/cell via `App.handleKey`.
 
 ## Where things live
 
