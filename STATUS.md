@@ -152,14 +152,18 @@ Keys in the demo: `Ctrl+P` palette, `Ctrl+N` new session, `Ctrl+L` clear, `Ctrl+
 - Golden snapshots cover nine component fixtures at a single 72x24 size; there is no multi-size/theme matrix or semantic diff beyond line-level text/style comparison.
 - `Dialog.Close` is idempotent; `DialogOptions.OnClose` runs after removal for application cleanup, while focus restoration is handled by the layer's saved `FocusStack` entry on the next event/render.
 
+### Phase 2 handoff
+
+- P2-1 spike worktree: `/Volumes/new/ggai/ggcode/.ggcode/worktrees/opentui-tui2-shell` on branch `feat/opentui-tui2-shell`, based on `10e5ca7a8` (no commits yet). It contains `internal/tui2/shell.go` and `internal/tui2/shell_test.go` (shell skeleton only, not wired into `cmd/ggcode`); `go.mod` has an **uncommitted, spike-only** `replace github.com/topcheer/go-opentui => /Volumes/new/ggai/go-opentui` (plus `go.sum` changes), and `go test -tags goolm ./internal/tui2` passes. Never commit that `replace`; replace it with a published module `require` once a remote/tag exists.
+
 ## Repository state / handoff notes
 
 - `git init` was run and the MVP baseline is committed (`ea52218 chore: import go-opentui MVP baseline`). There is no remote yet; the module path `github.com/topcheer/go-opentui` is still an assumption to confirm before publishing.
-- The repo was created beside `ggcode`: `/Volumes/new/ggai/go-opentui`. No changes have been made to the ggcode repository.
+- The repo was created beside `ggcode`: `/Volumes/new/ggai/go-opentui`. The shared ggcode main tree remains untouched; the isolated P2-1 spike worktree is recorded under Phase 2 handoff above.
 - tcell is the only third-party runtime dependency (plus `rivo/uniseg` for widths). Keep it CGO-free.
 
 ## Immediate next actions
 
-1. Publish go-opentui once a git remote is configured (`git push` + `v0.x.y` tag), then start the ggcode `internal/tui2` shell spike (`P2-1`) in its own worktree/branch using `require github.com/topcheer/go-opentui <tag>` (never commit a local `replace`).
+1. Publish go-opentui once a git remote is configured (`git push` + `v0.x.y` tag), then replace the spike worktree's uncommitted local `replace` with `require github.com/topcheer/go-opentui <tag>` and wire the started `internal/tui2` shell into `cmd/ggcode`.
 
 Detailed task scopes, acceptance criteria and ordering are in `ROADMAP.md`.

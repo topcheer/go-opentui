@@ -164,6 +164,8 @@ Status: done. Added `widgets.Toast` (bordered, wrapping, click-to-dismiss, idemp
 
 Preconditions: publish go-opentui (git remote + version tag) and add it to ggcode via `require github.com/topcheer/go-opentui <tag>`; do not commit a local `replace`. Implement on a ggcode worktree/branch (not the shared main tree).
 
+- Spike handoff (2026-12-14): worktree `/Volumes/new/ggai/ggcode/.ggcode/worktrees/opentui-tui2-shell` on branch `feat/opentui-tui2-shell` at base `10e5ca7a8` (no commits yet). It contains started `internal/tui2/shell.go` and `internal/tui2/shell_test.go` (not wired into `cmd/ggcode` yet); `go.mod` has an **uncommitted, spike-only** `replace github.com/topcheer/go-opentui => /Volumes/new/ggai/go-opentui` (plus `go.sum` changes), and `go test -tags goolm ./internal/tui2` passes. Never commit the `replace`; rewrite it as a published `require` once a remote/tag exists.
+
 - Add `--tui=opentui` (or config) to ggcode; default remains Bubble Tea.
 - New package `internal/tui2`; do not rewrite the agent/session/event layer.
 - Bridge stream/session events through `app.Post`; reuse existing command IDs and settings.
