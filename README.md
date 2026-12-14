@@ -26,7 +26,7 @@ go-opentui reimplements that model in pure Go on top of [tcell](https://github.c
 - Text selection with mouse drag or Shift+arrows/Home/End, reverse highlight, copy on release and `Ctrl+Shift+C` (OSC52 + platform clipboard fallback)
 - VirtualList with variable row heights, visible-only building, sticky bottom
 - Text with word/char wrapping, CJK/emoji widths, truncation, alignment, hyperlinks
-- Input, Textarea, Button, Card, Select, Dialog and command palette building blocks
+- Input, Textarea, Button, Card, Select, Dialog, Meter and command palette building blocks
 - Markdown with headings, lists, quotes, fenced code blocks, inline emphasis/code, clickable links, and `HeightFor` measurement for virtualized transcripts
 - One keymap registry shared by keyboard and mouse actions
 - tcell backend: truecolor, bracketed paste, focus events, CSI-u/Kitty keys, Windows/macOS/Linux, simulation screen for tests
@@ -48,7 +48,7 @@ This repository is an MVP / foundation, not a finished OpenTUI port. What works 
 | Keymap + focus + Tab | done |
 | tcell backend + simulation tests | done |
 | Markdown / code rendering | done |
-| Diff / table / standalone line numbers | done |
+| Diff / table / standalone line numbers / usage meter | done |
 | Text selection / copy | done |
 | Clipboard paste / toast / spinner | done |
 | Golden snapshots + storybook | done |

@@ -319,6 +319,20 @@ func (a *App) overlayActive() bool {
 	return false
 }
 
+// overlayInteractive reports whether the overlay hosts an interactive child
+// (a layer or custom overlay node) as opposed to only passive toast cards.
+// Passive toasts are visible and hit-testable, but must not steal the active
+// focus scope from the base view: otherwise typing into an input is ignored
+// for as long as a notification is on screen.
+func (a *App) overlayInteractive() bool {
+	for _, c := range a.overlay.ChildNodes {
+		if c.Visible && c != a.toastHost {
+			return true
+		}
+	}
+	return false
+}
+
 func (a *App) hitTest(x, y int) *core.Node {
 	if a.toastHost != nil && a.toastHost.ParentNode == a.overlay {
 		if n := a.toastHost.HitTest(x, y); n != nil {

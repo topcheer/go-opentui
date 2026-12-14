@@ -11,7 +11,7 @@ Git: initialized; milestone commits on `main` (no remote yet).
 
 - Feasibility is validated: a retained renderable tree on tcell reproduces the opencode/OpenTUI interaction model (per-node hit testing, hover, clicks, wheel, dialogs, shared keyboard/mouse commands).
 - The library MVP and an interactive demo exist and pass the test suite.
-- Phase 1 is complete: `VirtualList`, `Textarea`, `Markdown` + `CodeBlock`, `Diff`/`TextTable`/`LineNumber`, cell-level selection/copy, focus/panel/route stacks, `opentui.Navigator` route/view binding, golden snapshots, and clipboard/toast/spinner helpers are implemented and wired into the demo.
+- Phase 1 is complete: `VirtualList`, `Textarea`, `Markdown` + `CodeBlock`, `Diff`/`TextTable`/`LineNumber`, `Meter`, cell-level selection/copy, focus/panel/route stacks, `opentui.Navigator` route/view binding, golden snapshots, and clipboard/toast/spinner helpers are implemented and wired into the demo.
 - Next blockers for ggcode parity: IME composition polish and the Phase 2 shell spike. P2-1 requires publishing go-opentui with a git remote/tag so ggcode can import it via `require` (never commit a local `replace`); work must happen on a ggcode worktree/branch. See `ROADMAP.md`.
 
 ## Verification (current tree)
@@ -89,7 +89,7 @@ Keys in the demo: `Ctrl+P` palette, `Ctrl+N` new session, `Ctrl+L` clear, `Ctrl+
 - `Input`: single-line editor, cursor, horizontal scroll, paste, Ctrl+A/E/U/K/W, submit/cancel.
 - `Select`: keyboard + mouse, hover selects, disabled items, descriptions; `MaxVisible` windows rows around the selection (keyboard and mouse wheel move it) so long command lists fit inside dialogs.
 - `Dialog`: full-screen backdrop, centered card, close button, Esc/backdrop close, footer/header/body; `ScrollBody: true` wraps `Body` in a `ScrollBox` with scrollbar so tall content scrolls instead of clipping.
-- `VirtualList`: variable-height items, only visible rows built, sticky bottom, wheel, draggable scrollbar, `ScrollToIndex`, `Reload` for content replacement, incremental append measurement, per-width height caches (bounded), and `ItemChanged(index)` single-row re-measure.
+- `VirtualList`: variable-height items, only visible rows built, sticky bottom, wheel, draggable scrollbar, `ScrollToIndex`, `Reload` for content replacement, incremental append measurement, per-width height caches (bounded), `ItemChanged(index)` single-row re-measure, and `Refresh(index)` to rebuild one streaming/expanded row without resetting scroll offset.
 - `Textarea`: multi-line editor, min/max visible lines, soft wrap (space-preferred + CJK char breaks) with visual-line up/down navigation and vertical scrolling, `NoWrap` horizontal scroll mode, dynamic height sync while typing, click mapping, Enter policy (`EnterSubmits`), `Ctrl+J` newline, submit/cancel.
 - `Markdown`: block parser (headings, paragraphs, bullet/ordered lists, blockquotes, fenced code blocks, horizontal rules), inline spans (`**bold**`, `*italic*`, `` `code` ``, links, autolinks, bare URLs, escapes), CJK word/char wrapping, `HeightFor(width)` / `MarkdownHeight` for virtualization, clickable links through `OnLink` + buffer link metadata.
 - `CodeBlock`: language label, background fill, optional line numbers, tabs expansion, char wrapping or truncation, simple keyword/string/comment/number token coloring, `HeightFor(width)`.
@@ -97,6 +97,7 @@ Keys in the demo: `Ctrl+P` palette, `Ctrl+N` new session, `Ctrl+L` clear, `Ctrl+
 - `TextTable`: aligned columns with headers, per-column alignment, word/CJK wrapping, widest-column shrinking, `SetHeaders/SetRows/Invalidate`, and `HeightFor(width)` matching draw.
 - `LineNumber`: standalone right-aligned gutter (`Start`, `Count`, `Current` highlight, custom `Separator`) with `HeightFor(width)` returning the line count.
 - `Spinner`: one-line frame + optional label, braille frames by default, wrapping `SetFrame`, `Advance`, `HeightFor(width)` = 1; passive (drive it with `App.AddTicker`).
+- `Meter`: one-line progress/usage bar (`Value` clamped 0..1, `Label`, `Text`/`ShowPercent`, custom fill/empty runes, fill/track styles), CJK/truncation aware, `HeightFor(width)` = 1, `SetValue/SetLabel/SetText` in-place updates.
 - `Toast`: bordered notification card with wrapped text, width capped by `MaxWidth`, whole-card click-to-dismiss, idempotent `Dismiss`; App places/stacks/auto-dismisses it.
 
 - Demo (`examples/chat/`) renders assistant messages with `Markdown` and a shared `markdownOptions` theme; `messageHeight` uses `MarkdownHeight` so virtual rows match rendered heights. Clicking a link sets the status bar.
@@ -131,7 +132,7 @@ Keys in the demo: `Ctrl+P` palette, `Ctrl+N` new session, `Ctrl+L` clear, `Ctrl+
 
 1. **Advanced diff/table features are still missing.** `Diff` renders unified diff text (no side-by-side or diff computation), `TextTable` is plain text (no borders/spans), and `LineNumber` is a fixed-count gutter.
 2. **Text selection is cell-level and not yet wired into every widget.** Drag selection works on transcript/content nodes, `Input`, `Textarea`, and `Dialog` content; scrollbar and empty scroll/list targets block drags, and other widgets that consume `MouseDown` without opting in (`Node.AllowSelection`) do not start a selection yet. `Node.BlockSelection` opts a target node out. Keyboard selection extends from the focused cursor/cell. Workaround for arbitrary text: `-mouse=false` (or `SetMouseCapture(false)`) for native terminal selection.
-3. **VirtualList still measures every row on width change.** Append is now incremental and past widths are cached (bounded to a few layouts), so scrolling and growing a long session avoid O(n) work; switching to a never-seen width still measures all rows once. `ItemChanged(index)` re-measures one row and updates prefix sums in O(n - index); bulk changes should use `Invalidate()`.
+3. **VirtualList still measures every row on width change.** Append is now incremental and past widths are cached (bounded to a few layouts), so scrolling and growing a long session avoid O(n) work; switching to a never-seen width still measures all rows once. `ItemChanged(index)` re-measures one row and updates prefix sums in O(n - index); `Refresh(index)` also drops the cached row node so streaming/expanded rows rebuild cleanly without moving the scroll offset; bulk changes should use `Invalidate()`.
 4. **No IME composition UI.** Committed text and paste work (including soft-wrapped CJK input), but an inline pre-edit/composition view is not implemented.
 5. **Layout is whole-tree on dirty frames.** `App` skips layout when the tree is clean and the size is unchanged, but any dirty node still recomputes the whole tree; there is no dirty-subtree cache or viewport culling above VirtualList.
 6. **Dialog content can clip unless opted in.** Cards are clamped to the screen (`MaxWidth/MaxHeight = 100%`); `DialogOptions.ScrollBody` wraps the body in a scrolling `ScrollBox` (wheel + scrollbar), but non-scrolling bodies still cut tall content.
@@ -140,7 +141,7 @@ Keys in the demo: `Ctrl+P` palette, `Ctrl+N` new session, `Ctrl+L` clear, `Ctrl+
 
 ### Priority 2 — paper cuts / follow-ups
 
-- `VirtualList` rows are built only for the visible window; `SetCount` append is incremental, `ItemChanged(index)` updates one row, `Invalidate()` or `Reload(n)` drops all caches. Width switches restore from a small per-width cache (max 4 widths).
+- `VirtualList` rows are built only for the visible window; `SetCount` append is incremental, `ItemChanged(index)` updates one row, `Refresh(index)` rebuilds one row node in place (streaming/expanded rows), `Invalidate()` or `Reload(n)` drops all caches. Width switches restore from a small per-width cache (max 4 widths).
 - The demo's `messageHeight` duplicates the text-wrap calculation used by `Text`; these must stay in sync or rows clip/gap.
 - `Select` supports `MaxVisible` row windowing, so long lists fit inside dialogs; the demo palette sets it to 8.
 - Selection coordinates are screen cells; scrolling the underlying content does not move an existing selection. A new press clears it.
@@ -154,7 +155,7 @@ Keys in the demo: `Ctrl+P` palette, `Ctrl+N` new session, `Ctrl+L` clear, `Ctrl+
 
 ### Phase 2 handoff
 
-- P2-1 spike worktree: `/Volumes/new/ggai/ggcode/.ggcode/worktrees/opentui-tui2-shell` on branch `feat/opentui-tui2-shell`, based on `10e5ca7a8` (no commits yet). It contains `internal/tui2/shell.go` and `internal/tui2/shell_test.go` (shell skeleton only, not wired into `cmd/ggcode`); `go.mod` has an **uncommitted, spike-only** `replace github.com/topcheer/go-opentui => /Volumes/new/ggai/go-opentui` (plus `go.sum` changes), and `go test -tags goolm ./internal/tui2` passes. Never commit that `replace`; replace it with a published module `require` once a remote/tag exists.
+- P2-1 spike worktree: `/Volumes/new/ggai/ggcode/.ggcode/worktrees/opentui-tui2-shell` on branch `feat/opentui-tui2-shell`, based on `10e5ca7a8` (spike branch; local replace remains uncommitted). It now contains a working opentui shell in `internal/tui2/` (header/status, session sidebar, VirtualList transcript with Markdown/tool/reasoning rows, Textarea composer, command palette, permission approval modal, context/usage Meter, `AgentBackend` + session persistence) wired into `cmd/ggcode` behind `--tui=opentui`; `go test -tags goolm ./internal/tui2` and `go test -race -tags goolm ./internal/tui2` pass. `go.mod` still has an **uncommitted, spike-only** `replace github.com/topcheer/go-opentui => /Volumes/new/ggai/go-opentui` (plus `go.sum` changes). Never commit that `replace`; replace it with a published module `require` once a remote/tag exists.
 
 ## Repository state / handoff notes
 

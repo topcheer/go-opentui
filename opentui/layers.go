@@ -309,7 +309,7 @@ func (a *App) activeScope() *core.Node {
 	if len(a.layers) > 0 {
 		return a.layers[len(a.layers)-1].Node
 	}
-	if a.overlayActive() {
+	if a.overlayInteractive() {
 		return a.overlay
 	}
 	return a.root

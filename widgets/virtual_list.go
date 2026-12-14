@@ -186,6 +186,21 @@ func (l *VirtualList) ItemChanged(index int) {
 	l.Node.MarkDirty()
 }
 
+// Refresh drops the cached row node for index, re-measures that row, and
+// rebuilds it on the next layout without resetting the scroll offset or
+// touching other rows. Use it when a visible row's content or structure changes
+// (for example a streaming assistant block or an expanded tool result).
+func (l *VirtualList) Refresh(index int) {
+	if index < 0 || index >= l.count {
+		return
+	}
+	if row, ok := l.rows[index]; ok {
+		l.Node.RemoveChild(row)
+		delete(l.rows, index)
+	}
+	l.ItemChanged(index)
+}
+
 func (l *VirtualList) ScrollToBottom() {
 	l.autoFollow = true
 	l.offset = l.maxOffset

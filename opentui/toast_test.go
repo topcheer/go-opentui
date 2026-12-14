@@ -127,3 +127,29 @@ func toastCountPosted(t *testing.T, a *App) int {
 		return -1
 	}
 }
+
+func TestToastDoesNotStealFocusScopeFromBaseInput(t *testing.T) {
+	sim := newSim(t, 40, 8)
+	a := New(Options{Screen: sim})
+	var typed []rune
+	input := core.NewNode("base.input")
+	input.Focusable = true
+	input.KeyFunc = func(n *core.Node, ev *core.KeyEvent) bool {
+		if ev.Key == core.KeyRune {
+			typed = append(typed, ev.Rune)
+			return true
+		}
+		return false
+	}
+	a.Root().AddChild(input)
+	a.render()
+	a.Focus(input)
+	a.ShowToast(ToastOptions{Message: "Saved", Duration: -1})
+	a.handleKey(core.KeyEvent{Key: core.KeyRune, Rune: 'x'})
+	if string(typed) != "x" {
+		t.Fatalf("base input did not receive key while toast visible: typed=%q", string(typed))
+	}
+	if a.activeScope() != a.Root() {
+		t.Fatal("passive toast host should not replace the base focus scope")
+	}
+}
