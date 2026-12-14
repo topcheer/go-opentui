@@ -31,9 +31,11 @@ func NewButton(id string, opts ButtonOptions) *Button {
 		Padding: opts.Padding,
 		OnClick: opts.OnClick,
 	}
+	b.Node.Focusable = true
 	b.Node.MeasureFunc = b.measure
 	b.Node.DrawFunc = b.draw
 	b.Node.EventFunc = b.event
+	b.Node.KeyFunc = b.key
 	return b
 }
 
@@ -53,7 +55,7 @@ func (b *Button) measure(n *core.Node, availW int) (int, int) {
 
 func (b *Button) draw(n *core.Node, ctx *core.DrawContext) {
 	st := b.Style
-	if n.Hovered {
+	if n.Hovered || n.Focused {
 		if styleSet(b.Hover) {
 			st = b.Hover
 		} else {
@@ -87,4 +89,22 @@ func (b *Button) event(n *core.Node, ev *core.Event) bool {
 
 func styleSet(s core.Style) bool {
 	return !s.Bg.IsDefault() || !s.Fg.IsDefault() || s.Bold || s.Dim || s.Italic || s.Underline || s.Reverse
+}
+
+func (b *Button) key(n *core.Node, ev *core.KeyEvent) bool {
+	switch ev.Key {
+	case core.KeyEnter, core.KeySpace:
+		if b.OnClick != nil {
+			b.OnClick()
+		}
+		return true
+	case core.KeyRune:
+		if ev.Mods == 0 && ev.Rune == ' ' {
+			if b.OnClick != nil {
+				b.OnClick()
+			}
+			return true
+		}
+	}
+	return false
 }

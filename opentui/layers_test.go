@@ -127,10 +127,21 @@ func TestHiddenLayerNeverReceivesKeys(t *testing.T) {
 	if base.Value() != "" || field.Value() != "" || field2.Value() != "" {
 		t.Fatalf("hidden inputs received keys: %q %q %q", base.Value(), field.Value(), field2.Value())
 	}
-	// Tab cycles inside the top layer only.
-	a.handleKey(core.KeyEvent{Key: core.KeyTab})
-	if a.Focused() != field2.Node {
-		t.Fatalf("tab focused %v", a.Focused())
+	// Tab cycles inside the top layer only (the dialog close button is
+	// focusable too, so walk the cycle until the input is reached).
+	sawField := false
+	for i := 0; i < 6; i++ {
+		a.handleKey(core.KeyEvent{Key: core.KeyTab})
+		if a.Focused() == base.Node || a.Focused() == field.Node {
+			t.Fatalf("tab escaped top layer to %v", a.Focused())
+		}
+		if a.Focused() == field2.Node {
+			sawField = true
+			break
+		}
+	}
+	if !sawField {
+		t.Fatalf("tab never focused top-layer input, last focus %v", a.Focused())
 	}
 	// Esc with nil focus unwinds the top layer through its Close callback.
 	a.handleKey(core.KeyEvent{Key: core.KeyEsc})
