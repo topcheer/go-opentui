@@ -12,7 +12,7 @@ Git: initialized; milestone commits on `main` (no remote yet).
 - Feasibility is validated: a retained renderable tree on tcell reproduces the opencode/OpenTUI interaction model (per-node hit testing, hover, clicks, wheel, dialogs, shared keyboard/mouse commands).
 - The library MVP and an interactive demo exist and pass the test suite.
 - Phase 1 is complete: `VirtualList`, `Textarea`, `Markdown` + `CodeBlock`, `Diff`/`TextTable`/`LineNumber`, cell-level selection/copy, focus/panel/route stacks, golden snapshots, and clipboard/toast/spinner helpers are implemented and wired into the demo.
-- Next blockers for ggcode parity: IME composition polish and the Phase 2 shell spike. See `ROADMAP.md`.
+- Next blockers for ggcode parity: IME composition polish and the Phase 2 shell spike. P2-1 requires publishing go-opentui with a git remote/tag so ggcode can import it via `require` (never commit a local `replace`); work must happen on a ggcode worktree/branch. See `ROADMAP.md`.
 
 ## Verification (current tree)
 
@@ -136,7 +136,7 @@ Keys in the demo: `Ctrl+P` palette, `Ctrl+N` new session, `Ctrl+L` clear, `Ctrl+
 6. **Layout runs on every render.** There is no dirty-subtree layout cache or viewport culling above VirtualList.
 7. **Dialog content can clip unless opted in.** Cards are clamped to the screen (`MaxWidth/MaxHeight = 100%`); `DialogOptions.ScrollBody` wraps the body in a scrolling `ScrollBox` (wheel + scrollbar), but non-scrolling bodies still cut tall content.
 8. **No media.** No Kitty/Sixel image integration, video, audio, frame buffer, or 3D. tcell can lock a region for sixel but encoding/transport is not implemented.
-9. **No stable API/version tag.** Everything is pre-1.0 and may move.
+9. **No stable API/version tag or git remote.** Everything is pre-1.0 and may move; publish the module (`git remote` + `v0.x.y` tag) before ggcode can add a clean `require` dependency for Phase 2.
 
 ### Priority 2 — paper cuts / follow-ups
 

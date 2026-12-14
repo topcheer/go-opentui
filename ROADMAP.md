@@ -162,6 +162,8 @@ Status: done. Added `widgets.Toast` (bordered, wrapping, click-to-dismiss, idemp
 
 ### P2-1 Flag and shell
 
+Preconditions: publish go-opentui (git remote + version tag) and add it to ggcode via `require github.com/topcheer/go-opentui <tag>`; do not commit a local `replace`. Implement on a ggcode worktree/branch (not the shared main tree).
+
 - Add `--tui=opentui` (or config) to ggcode; default remains Bubble Tea.
 - New package `internal/tui2`; do not rewrite the agent/session/event layer.
 - Bridge stream/session events through `app.Post`; reuse existing command IDs and settings.
