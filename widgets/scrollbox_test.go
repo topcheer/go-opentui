@@ -85,3 +85,23 @@ func TestScrollBoxScrollToBottom(t *testing.T) {
 		t.Fatalf("content y %d", sb.Content.Bounds.Y)
 	}
 }
+
+func TestScrollBoxScrollByClamps(t *testing.T) {
+	sb := NewScrollBox("sb", ScrollBoxOptions{Step: 1})
+	for i := 0; i < 3; i++ {
+		sb.Content.AddChild(block(string(rune('a'+i)), 10))
+	}
+	layout.Compute(sb.Node, 20, 5)
+	sb.ScrollBy(4)
+	if sb.Offset() != 4 || sb.Content.Bounds.Y != -4 {
+		t.Fatalf("after ScrollBy(4): offset=%d contentY=%d", sb.Offset(), sb.Content.Bounds.Y)
+	}
+	sb.ScrollBy(-100)
+	if sb.Offset() != 0 || sb.Content.Bounds.Y != 0 {
+		t.Fatalf("after ScrollBy(-100): offset=%d contentY=%d", sb.Offset(), sb.Content.Bounds.Y)
+	}
+	sb.ScrollBy(1000)
+	if sb.Offset() != sb.MaxOffset() {
+		t.Fatalf("after ScrollBy(1000): offset=%d max=%d", sb.Offset(), sb.MaxOffset())
+	}
+}

@@ -88,6 +88,18 @@ func (s *ScrollBox) ScrollToTop() {
 	s.Node.MarkDirty()
 }
 
+// ScrollBy moves the viewport by delta rows (positive scrolls toward the
+// bottom), clamped to the content bounds. Sticky-bottom auto-follow turns off
+// while scrolled away from the bottom and re-arms at the bottom.
+func (s *ScrollBox) ScrollBy(delta int) {
+	if delta == 0 || s.maxOffset <= 0 {
+		return
+	}
+	s.shiftTo(s.offset + delta)
+	s.autoFollow = s.offset >= s.maxOffset
+	s.Node.MarkDirty()
+}
+
 func (s *ScrollBox) Offset() int {
 	return s.offset
 }
