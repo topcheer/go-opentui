@@ -1,12 +1,6 @@
 package opentui
 
 import (
-	"context"
-	"os/exec"
-	"runtime"
-	"strings"
-	"time"
-
 	"github.com/topcheer/go-opentui/core"
 )
 
@@ -44,62 +38,14 @@ func (a *App) ClearSelection() {
 	a.RequestRender()
 }
 
-// CopySelection copies the active selection to the clipboard (OSC52 through
-// tcell plus a platform tool fallback on real terminals). It returns true when
-// there was text to copy.
+// CopySelection copies the active selection to the clipboard and shows a
+// status toast. It returns true when there was text to copy.
 func (a *App) CopySelection() bool {
 	text := a.SelectionText()
 	if text == "" {
 		return false
 	}
-	a.setClipboard(text)
-	return true
-}
-
-func (a *App) setClipboard(text string) {
-	if a.screen != nil {
-		a.screen.SetClipboard([]byte(text))
-	}
-	// Simulation screens (or custom screens passed in tests) are handled by the
-	// screen itself; only touch the host clipboard for a real terminal.
-	if a.opts.Screen == nil {
-		writeSystemClipboard(text)
-	}
-}
-
-type clipboardCommand struct {
-	name string
-	args []string
-}
-
-func writeSystemClipboard(text string) {
-	var cmds []clipboardCommand
-	switch runtime.GOOS {
-	case "darwin":
-		cmds = []clipboardCommand{{name: "pbcopy"}}
-	case "windows":
-		cmds = []clipboardCommand{{name: "clip"}}
-	default:
-		cmds = []clipboardCommand{
-			{name: "wl-copy"},
-			{name: "xclip", args: []string{"-selection", "clipboard"}},
-			{name: "xsel", args: []string{"--clipboard", "--input"}},
-		}
-	}
-	for _, c := range cmds {
-		path, err := exec.LookPath(c.name)
-		if err != nil {
-			continue
-		}
-		ctx, cancel := context.WithTimeout(context.Background(), 400*time.Millisecond)
-		cmd := exec.CommandContext(ctx, path, c.args...)
-		cmd.Stdin = strings.NewReader(text)
-		err = cmd.Run()
-		cancel()
-		if err == nil {
-			return
-		}
-	}
+	return a.CopyText(text)
 }
 
 func (a *App) beginSelection(pos core.CellPos) {
@@ -137,6 +83,7 @@ func (a *App) finishSelection(copyOnRelease bool) bool {
 	if copyOnRelease {
 		if text := a.SelectionText(); text != "" {
 			a.setClipboard(text)
+			a.copyFeedback(text)
 		}
 	}
 	a.RequestRender()

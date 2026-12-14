@@ -62,6 +62,15 @@ type App struct {
 	readyOn sync.Once
 	running atomic.Bool
 
+	animMu     sync.Mutex
+	anims      map[uint64]*animTicker
+	nextAnimID uint64
+	animCh     chan struct{}
+
+	toastHost *core.Node
+	toasts    []*toastEntry
+	toastSeq  int
+
 	pasting bool
 	mouse   mouseState
 	sel     selectionState
@@ -77,6 +86,7 @@ func New(opts Options) *App {
 		post:   make(chan func(), 256),
 		quit:   make(chan struct{}),
 		ready:  make(chan struct{}),
+		animCh: make(chan struct{}, 1),
 	}
 	a.focusStack = &FocusStack{app: a}
 	a.root = core.NewNode("root")
@@ -210,10 +220,37 @@ func (a *App) Run() error {
 		return nil
 	default:
 	}
+	timer := time.NewTimer(time.Hour)
+	if !timer.Stop() {
+		select {
+		case <-timer.C:
+		default:
+		}
+	}
+	defer timer.Stop()
+	var timerC <-chan time.Time
+	armTimer := func() {
+		if !timer.Stop() {
+			select {
+			case <-timer.C:
+			default:
+			}
+		}
+		delay, ok := a.nextAnimDelay()
+		if !ok {
+			timerC = nil
+			return
+		}
+		timer.Reset(delay)
+		timerC = timer.C
+	}
+	armTimer()
 	for {
 		select {
 		case <-a.quit:
 			return nil
+		case <-a.animCh:
+			armTimer()
 		case fn := <-a.post:
 			fn()
 			a.RequestRender()
@@ -226,6 +263,9 @@ func (a *App) Run() error {
 			}
 		case <-a.dirty:
 			a.render()
+		case <-timerC:
+			a.runDueTickers(time.Now())
+			armTimer()
 		}
 	}
 }
@@ -256,6 +296,9 @@ func (a *App) handleScreenEvent(ev tcell.Event) bool {
 	case *tcell.EventPaste:
 		a.pasting = ev.Start()
 		a.RequestRender()
+	case *tcell.EventClipboard:
+		a.pasteText(string(ev.Data()))
+		a.RequestRender()
 	case *tcell.EventMouse:
 		a.handleMouse(ev)
 		a.RequestRender()
@@ -275,6 +318,11 @@ func (a *App) overlayActive() bool {
 }
 
 func (a *App) hitTest(x, y int) *core.Node {
+	if a.toastHost != nil && a.toastHost.ParentNode == a.overlay {
+		if n := a.toastHost.HitTest(x, y); n != nil {
+			return n
+		}
+	}
 	if len(a.layers) > 0 {
 		tracked := make(map[*core.Node]bool, len(a.layers))
 		for _, l := range a.layers {
@@ -366,6 +414,10 @@ func (a *App) handleKey(k core.KeyEvent) {
 	}
 	if k.Key == core.KeyRune && k.Mods&(core.ModCtrl|core.ModShift) == core.ModCtrl|core.ModShift && (k.Rune == 'c' || k.Rune == 'C') {
 		a.CopySelection()
+		return
+	}
+	if k.Key == core.KeyRune && k.Mods&core.ModCtrl != 0 && (k.Rune == 'v' || k.Rune == 'V') {
+		a.RequestPaste()
 		return
 	}
 	if k.Key == core.KeyRune && k.Mods&core.ModCtrl != 0 && (k.Rune == 'c' || k.Rune == 'C') {

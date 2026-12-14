@@ -11,8 +11,8 @@ Git: initialized; milestone commits on `main` (no remote yet).
 
 - Feasibility is validated: a retained renderable tree on tcell reproduces the opencode/OpenTUI interaction model (per-node hit testing, hover, clicks, wheel, dialogs, shared keyboard/mouse commands).
 - The library MVP and an interactive demo exist and pass the test suite.
-- Phase 1 is in progress: `VirtualList`, `Textarea`, `Markdown` + `CodeBlock`, cell-level selection/copy, and the focus/panel/route stacks are implemented and wired into the demo.
-- Next blockers for ggcode parity: IME composition polish, P1-8 overlay polish (toast/spinner), then the Phase 2 shell spike. See `ROADMAP.md`.
+- Phase 1 is complete: `VirtualList`, `Textarea`, `Markdown` + `CodeBlock`, `Diff`/`TextTable`/`LineNumber`, cell-level selection/copy, focus/panel/route stacks, golden snapshots, and clipboard/toast/spinner helpers are implemented and wired into the demo.
+- Next blockers for ggcode parity: IME composition polish and the Phase 2 shell spike. See `ROADMAP.md`.
 
 ## Verification (current tree)
 
@@ -74,7 +74,8 @@ Keys in the demo: `Ctrl+P` palette, `Ctrl+N` new session, `Ctrl+L` clear, `Ctrl+
 - `App.Post` for UI-thread mutations; `RequestRender` coalescing.
 - `App.LinkAt(x, y)` returns hyperlink metadata from the last rendered cell buffer.
 - Cell-level selection state in `App`: drag-select with left button, reverse/selection highlight applied after root+overlay draw, copy on release, `Ctrl+Shift+C` copy, Shift+arrows/Home/End keyboard extension from the focused cursor, `App.SelectionActive/SelectionText/ClearSelection/CopySelection`. Drag selection suppresses click synthesis (including <=2-cell drags) while normal clicks still work.
-- Clipboard: tcell `SetClipboard` (OSC52) plus platform tool fallback (`pbcopy`, `clip`, `wl-copy`, `xclip`, `xsel`) when running on a real screen.
+- Clipboard: tcell `SetClipboard`/`GetClipboard` (OSC52) plus platform tool fallback (`pbcopy`/`pbpaste`, `clip`/`powershell`, `wl-copy`/`wl-paste`, `xclip`, `xsel`) on a real screen. `App.CopyText`, `App.CopySelection`, `App.PasteText`, and `App.RequestPaste` cover copy/paste; pasted runes use the paste key path (Input turns newlines into spaces, Textarea preserves them) and clipboard events are handled by the run loop. `Ctrl+Shift+C` copies the selection and `Ctrl+V` requests a paste, with a short "Copied/Pasted N chars" toast.
+- Toasts and animation: `App.ShowToast` stacks bordered `widgets.Toast` cards top-right above layers/dialogs (click to dismiss; `DismissToast/ClearToasts/ToastCount`), auto-dismissing via `App.AddTicker` (default 4s, negative `Duration` sticky). `App.AddTicker(interval, fn)` runs callbacks on the run loop with a timer armed only for the next due tick; callbacks render only by marking nodes dirty. `widgets.Spinner` advances frames and pairs with `AddTicker` (see `DefaultSpinnerInterval`).
 - `Options.MouseMotion` (`MouseMotionAll` default, `MouseMotionCell` for drag-only reports) and `App.SetMouseCapture(bool)` runtime toggle for native terminal selection.
 
 ### Widgets (`widgets/`)
@@ -94,6 +95,8 @@ Keys in the demo: `Ctrl+P` palette, `Ctrl+N` new session, `Ctrl+L` clear, `Ctrl+
 - `Diff`: unified-diff viewer with file/meta/hunk/add/del/context styling, optional char wrapping or ellipsis truncation, padding, `SetText`, `Invalidate`, and `HeightFor(width)` for virtualization.
 - `TextTable`: aligned columns with headers, per-column alignment, word/CJK wrapping, widest-column shrinking, `SetHeaders/SetRows/Invalidate`, and `HeightFor(width)` matching draw.
 - `LineNumber`: standalone right-aligned gutter (`Start`, `Count`, `Current` highlight, custom `Separator`) with `HeightFor(width)` returning the line count.
+- `Spinner`: one-line frame + optional label, braille frames by default, wrapping `SetFrame`, `Advance`, `HeightFor(width)` = 1; passive (drive it with `App.AddTicker`).
+- `Toast`: bordered notification card with wrapped text, width capped by `MaxWidth`, whole-card click-to-dismiss, idempotent `Dismiss`; App places/stacks/auto-dismisses it.
 
 - Demo (`examples/chat/`) renders assistant messages with `Markdown` and a shared `markdownOptions` theme; `messageHeight` uses `MarkdownHeight` so virtual rows match rendered heights. Clicking a link sets the status bar.
 
@@ -114,7 +117,8 @@ Keys in the demo: `Ctrl+P` palette, `Ctrl+N` new session, `Ctrl+L` clear, `Ctrl+
 - `layout`: row/column, grow, justify/align, percent/min/max, absolute, margin, space-between.
 - `textutil`: widths, word/char wrapping, truncation.
 - `keymap`: binding/dispatch and key string normalization.
-- `widgets`: input editing, select hover/click/disabled, scrollbox offsets/sticky/clamp, virtual list visible ranges/sticky/reload/incremental append/width cache/ItemChanged/10k scroll bounds, textarea editing/submit/vertical movement/height clamp/soft wrap CJK/word wrap/click mapping/NoWrap horizontal scroll, markdown block/inline parsing/CJK wrapping/links/height parity, codeblock label/numbers/wrapping/highlight/truncate, diff coloring/wrap/truncate/height, texttable alignment/wrapping/CJK/height parity/cache invalidation, linenumber gutter/defaults/highlight.
+- `widgets`: input editing, select hover/click/disabled, scrollbox offsets/sticky/clamp, virtual list visible ranges/sticky/reload/incremental append/width cache/ItemChanged/10k scroll bounds, textarea editing/submit/vertical movement/height clamp/soft wrap CJK/word wrap/click mapping/NoWrap horizontal scroll, markdown block/inline parsing/CJK wrapping/links/height parity, codeblock label/numbers/wrapping/highlight/truncate, diff coloring/wrap/truncate/height, texttable alignment/wrapping/CJK/height parity/cache invalidation, linenumber gutter/defaults/highlight, spinner frames/advance/narrow truncation/height, toast wrapping/width/click dismiss/idempotence.
+- `opentui`: mouse run loop, focus/layers, selection and clipboard feedback, toast overlay click/stacking/auto-dismiss, ticker/spinner start-stop, clipboard simulation event path, render-frame snapshots.
 - `opentui`: render text, mouse click+hover, drag selection copy + click suppression, scrollbar drag non-selection, keyboard selection + Ctrl+Shift+C, mouse motion flags, key routing/focus/keymap, markdown link click through the app with buffer link metadata, focus stack push/pop, nested dialogs/Esc unwind/focus restoration, hidden-layer key isolation, modal layer hit testing/backdrop dismiss, full run loop with a simulation screen.
 - `route`: stack push/pop/replace/top/len/all-copy/clear.
 - `snapshot`: serialization of styles/wide runes, tree capture, line diff.
@@ -124,7 +128,7 @@ Keys in the demo: `Ctrl+P` palette, `Ctrl+N` new session, `Ctrl+L` clear, `Ctrl+
 
 ### Priority 1 — blocks ggcode shell parity
 
-1. **Advanced diff/table and P1-8 overlay polish are still missing.** `Diff` renders unified diff text (no side-by-side or diff computation), `TextTable` is plain text (no borders/spans), `LineNumber` is a fixed-count gutter, and toast/spinner animation is not implemented yet.
+1. **Advanced diff/table features are still missing.** `Diff` renders unified diff text (no side-by-side or diff computation), `TextTable` is plain text (no borders/spans), and `LineNumber` is a fixed-count gutter.
 2. **Text selection is cell-level and not yet wired into every widget.** Drag selection works on transcript/content nodes and copies via OSC52 + platform fallback; widgets that consume `MouseDown` (Input/Textarea/Dialog card/scrollbars) do not start a drag selection. Keyboard selection extends from the focused cursor/cell. Workaround for arbitrary text: `-mouse=false` (or `SetMouseCapture(false)`) for native terminal selection.
 3. **Route/view binding is still application-owned.** `route.Stack` tracks navigation and `opentui` layers handle focus, z-order, and key isolation, but the demo still maps route IDs to widget visibility by hand; there is no generic route-to-view binder yet.
 4. **VirtualList still measures every row on width change.** Append is now incremental and past widths are cached (bounded to a few layouts), so scrolling and growing a long session avoid O(n) work; switching to a never-seen width still measures all rows once. `ItemChanged(index)` re-measures one row and updates prefix sums in O(n - index); bulk changes should use `Invalidate()`.
@@ -156,6 +160,6 @@ Keys in the demo: `Ctrl+P` palette, `Ctrl+N` new session, `Ctrl+L` clear, `Ctrl+
 
 ## Immediate next actions
 
-1. Add toast/spinner and notification overlay polish (`P1-8`), then start the ggcode `internal/tui2` shell spike (`P2-1`).
+1. Start the ggcode `internal/tui2` shell spike (`P2-1`).
 
 Detailed task scopes, acceptance criteria and ordering are in `ROADMAP.md`.

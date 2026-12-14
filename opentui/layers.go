@@ -184,6 +184,7 @@ func (a *App) PushLayer(node *core.Node, opts LayerOptions) *Layer {
 	l := &Layer{Node: node, Close: opts.Close, PassThrough: opts.PassThrough, OnClose: opts.OnClose}
 	a.layers = append(a.layers, l)
 	a.focusStack.pushLayer(l, opts.Focus)
+	a.raiseToastHost()
 	a.RequestRender()
 	return l
 }

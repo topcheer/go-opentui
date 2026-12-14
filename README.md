@@ -50,6 +50,7 @@ This repository is an MVP / foundation, not a finished OpenTUI port. What works 
 | Markdown / code rendering | done |
 | Diff / table / standalone line numbers | done |
 | Text selection / copy | done |
+| Clipboard paste / toast / spinner | done |
 | Golden snapshots + storybook | done |
 | IME composition polish | planned |
 | Images (sixel/kitty graphics) | planned |

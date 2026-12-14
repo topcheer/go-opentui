@@ -150,11 +150,13 @@ Goal: parity widgets for tool output and file views.
 
 Status: done. Added `widgets.Diff` (unified diff text: metadata/file headers bold, hunk headers accent bold, additions green, deletions red, optional char wrapping or ellipsis truncation, `HeightFor`), `widgets.TextTable` (headers, per-column align, wrapping cells, natural-width-preserving column shrink, `HeightFor` matching draw), and `widgets.LineNumber` (standalone right-aligned gutter with `Start`/`Count`/`Current`/`Separator`, `HeightFor` = count). Tests cover coloring/wrapping/truncation, alignment/wrapping/CJK-width height parity, SetRows cache invalidation, and gutter rendering/highlighting. Storybook gained `diff`, `text_table`, and `line_numbers` fixtures (9 goldens total).
 
-### P1-8 Clipboard, toast, spinner, notifications (medium-low)
+### P1-8 Clipboard, toast, spinner, notifications (done)
 
 - Toast/notification overlay with auto-dismiss and click-to-dismiss.
 - Spinner/animation loop hook in `App` (dirty/ticker) without rendering every frame unconditionally.
 - Clipboard helpers around tcell + OSC52; copy/paste status feedback.
+
+Status: done. Added `widgets.Toast` (bordered, wrapping, click-to-dismiss, idempotent `Dismiss`), `opentui.App.ShowToast/DismissToast/ClearToasts/ToastCount` (top-right stacked overlay above layers, click hit-test priority, auto-dismiss via ticker, sticky with negative Duration), `widgets.Spinner` (passive frame advance + `HeightFor`), and `App.AddTicker(interval, fn)` with a timer-armed run loop that only renders when callbacks mark nodes dirty. Clipboard moved to `opentui/clipboard.go` with `App.CopyText` (tcell OSC52 + platform fallback + status toast), `App.PasteText` (replays runes as paste events; Input maps newlines to spaces, Textarea preserves them), `App.RequestPaste` (platform read first, tcell OSC52 query fallback), clipboard-event handling, and `Ctrl+V` paste shortcut. Tests cover overlays/click/stacking/auto-dismiss, ticker stop/spinner advance, and copy/paste feedback including the simulation clipboard path.
 
 ## Phase 2 — ggcode `internal/tui2` shell spike
 
