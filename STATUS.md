@@ -147,6 +147,7 @@ Keys in the demo: `Ctrl+P` palette, `Ctrl+N` new session, `Ctrl+L` clear, `Ctrl+
 - Selection coordinates are screen cells; scrolling the underlying content does not move an existing selection. A new press clears it.
 - `Textarea.SetValue` does not call `OnChange`.
 - `App` supports `MouseMotionAll` / `MouseMotionCell` and runtime `SetMouseCapture(bool)`.
+- Keymap bindings for `tab` / `shift+tab` run before focus traversal, so apps can assign those keys without losing Tab focus cycling when unbound.
 - Double-click is exposed as `ClickCount == 2`, not a separate `MouseDoubleClick` action.
 - Programmatic `App.Focus` can still point at a hidden or inactive-layer node; key and Tab routing ignore it, and `PushLayer` saves/restores focus through `FocusStack`.
 - Background inheritance depends on drawing through `DrawContext.Fill`/`.Text`; direct buffer writes bypass it.

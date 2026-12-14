@@ -409,12 +409,17 @@ func (a *App) handleKey(k core.KeyEvent) {
 		}
 		return
 	}
-	if k.Key == core.KeyTab {
-		a.cycleFocus(1)
-		return
-	}
-	if k.Key == core.KeyBacktab {
-		a.cycleFocus(-1)
+	if k.Key == core.KeyTab || k.Key == core.KeyBacktab {
+		// Let applications bind tab/shift+tab (for example mode cycling)
+		// before falling back to focus traversal.
+		if a.keys.HandleKey(k) {
+			return
+		}
+		if k.Key == core.KeyTab {
+			a.cycleFocus(1)
+		} else {
+			a.cycleFocus(-1)
+		}
 		return
 	}
 	if a.focusInActiveScope() && a.focus.HandleKey(&k) {

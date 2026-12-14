@@ -133,3 +133,29 @@ func TestKeyRoutingToFocusAndKeymap(t *testing.T) {
 		t.Fatal("expected keymap dispatch")
 	}
 }
+
+func TestKeymapCanBindTabAndBacktab(t *testing.T) {
+	a := New(Options{})
+	root := core.NewNode("root")
+	first := core.NewNode("first")
+	second := core.NewNode("second")
+	first.Focusable = true
+	second.Focusable = true
+	root.AddChild(first)
+	root.AddChild(second)
+	a.SetRoot(root)
+	a.Focus(first)
+	var tabHits, backtabHits int
+	a.keys.Bind("tab", "test.tab")
+	a.keys.On("test.tab", func() { tabHits++ })
+	a.keys.Bind("shift+tab", "test.backtab")
+	a.keys.On("test.backtab", func() { backtabHits++ })
+	a.handleKey(core.KeyEvent{Key: core.KeyTab})
+	a.handleKey(core.KeyEvent{Key: core.KeyBacktab})
+	if tabHits != 1 || backtabHits != 1 {
+		t.Fatalf("tab=%d backtab=%d want both 1", tabHits, backtabHits)
+	}
+	if a.Focused() != first {
+		t.Fatalf("bound tab keys should not change focus, got %v", a.Focused())
+	}
+}
