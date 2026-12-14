@@ -210,3 +210,16 @@ func TestTextareaNoWrapHorizontalScroll(t *testing.T) {
 		t.Fatalf("cursor %d,%d ok=%v", x, y, ok)
 	}
 }
+
+func TestTextareaWordDeleteShortcuts(t *testing.T) {
+	ta := NewTextarea("ta", TextareaOptions{Value: "one two three"})
+	ta.Node.HandleKey(&core.KeyEvent{Key: core.KeyBackspace, Mods: core.ModCtrl})
+	if ta.Value() != "one two " {
+		t.Fatalf("Ctrl+Backspace = %q want %q", ta.Value(), "one two ")
+	}
+	ta.Node.HandleKey(&core.KeyEvent{Key: core.KeyHome})
+	ta.Node.HandleKey(&core.KeyEvent{Key: core.KeyDelete, Mods: core.ModCtrl})
+	if ta.Value() != "two " {
+		t.Fatalf("Ctrl+Delete = %q want %q", ta.Value(), "two ")
+	}
+}

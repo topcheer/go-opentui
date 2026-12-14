@@ -153,6 +153,7 @@ Keys in the demo: `Ctrl+P` palette, `Ctrl+N` new session, `Ctrl+L` clear, `Ctrl+
 - `Button` widgets are focusable (`Tab`/`Shift+Tab`), show their hover style when focused, and activate on Enter or Space for keyboard-only dialogs.
 - `ScrollBox.ScrollBy(delta)` scrolls programmatically with clamping and sticky-bottom re-arm, useful for keyboard scrolling in long dialogs.
 - A focused widget can claim `Tab` (for example inline completion) by returning true from its key handler; otherwise Tab still falls back to focus traversal.
+- `Input` and `Textarea` support Ctrl/Alt+Backspace (delete previous word) and Ctrl/Alt+Delete (delete next word) in addition to Ctrl+A/E/U/K/W.
 - Double-click is exposed as `ClickCount == 2`, not a separate `MouseDoubleClick` action.
 - Programmatic `App.Focus` can still point at a hidden or inactive-layer node; key and Tab routing ignore it, and `PushLayer` saves/restores focus through `FocusStack`.
 - Background inheritance depends on drawing through `DrawContext.Fill`/`.Text`; direct buffer writes bypass it.

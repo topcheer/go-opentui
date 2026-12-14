@@ -204,6 +204,15 @@ func (in *Input) key(n *core.Node, ev *core.KeyEvent) bool {
 		in.insertText(" ")
 		return true
 	case core.KeyBackspace:
+		if ev.Mods&(core.ModCtrl|core.ModAlt) != 0 {
+			start := in.prevWord(in.cursor)
+			if start < in.cursor {
+				in.value = append(in.value[:start], in.value[in.cursor:]...)
+				in.cursor = start
+				in.changed()
+			}
+			return true
+		}
 		if in.cursor > 0 {
 			in.value = append(in.value[:in.cursor-1], in.value[in.cursor:]...)
 			in.cursor--
@@ -211,6 +220,14 @@ func (in *Input) key(n *core.Node, ev *core.KeyEvent) bool {
 		}
 		return true
 	case core.KeyDelete:
+		if ev.Mods&(core.ModCtrl|core.ModAlt) != 0 {
+			end := in.nextWord(in.cursor)
+			if end > in.cursor {
+				in.value = append(in.value[:in.cursor], in.value[end:]...)
+				in.changed()
+			}
+			return true
+		}
 		if in.cursor < len(in.value) {
 			in.value = append(in.value[:in.cursor], in.value[in.cursor+1:]...)
 			in.changed()

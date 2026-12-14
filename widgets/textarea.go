@@ -528,6 +528,16 @@ func (t *Textarea) key(n *core.Node, ev *core.KeyEvent) bool {
 		t.insertText(" ")
 		return true
 	case core.KeyBackspace:
+		if ev.Mods&(core.ModCtrl|core.ModAlt) != 0 {
+			start := t.prevWord(t.cursor)
+			if start < t.cursor {
+				t.value = append(t.value[:start], t.value[t.cursor:]...)
+				t.cursor = start
+				t.desiredCol = -1
+				t.changed()
+			}
+			return true
+		}
 		if t.cursor > 0 {
 			t.value = append(t.value[:t.cursor-1], t.value[t.cursor:]...)
 			t.cursor--
@@ -535,6 +545,15 @@ func (t *Textarea) key(n *core.Node, ev *core.KeyEvent) bool {
 		}
 		return true
 	case core.KeyDelete:
+		if ev.Mods&(core.ModCtrl|core.ModAlt) != 0 {
+			end := t.nextWord(t.cursor)
+			if end > t.cursor {
+				t.value = append(t.value[:t.cursor], t.value[end:]...)
+				t.desiredCol = -1
+				t.changed()
+			}
+			return true
+		}
 		if t.cursor < len(t.value) {
 			t.value = append(t.value[:t.cursor], t.value[t.cursor+1:]...)
 			t.changed()

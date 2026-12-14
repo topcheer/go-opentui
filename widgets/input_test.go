@@ -90,3 +90,16 @@ func TestInputIndexAt(t *testing.T) {
 		t.Fatalf("got %d", got)
 	}
 }
+
+func TestInputWordDeleteShortcuts(t *testing.T) {
+	in := NewInput("in", InputOptions{Value: "hello world"})
+	in.Node.HandleKey(&core.KeyEvent{Key: core.KeyBackspace, Mods: core.ModCtrl})
+	if in.Value() != "hello " {
+		t.Fatalf("Ctrl+Backspace = %q want %q", in.Value(), "hello ")
+	}
+	in.Node.HandleKey(&core.KeyEvent{Key: core.KeyHome})
+	in.Node.HandleKey(&core.KeyEvent{Key: core.KeyDelete, Mods: core.ModCtrl})
+	if in.Value() != "" {
+		t.Fatalf("Ctrl+Delete = %q want empty", in.Value())
+	}
+}
