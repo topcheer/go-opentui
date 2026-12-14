@@ -87,7 +87,7 @@ Keys in the demo: `Ctrl+P` palette, `Ctrl+N` new session, `Ctrl+L` clear, `Ctrl+
 - `ScrollBox`: wheel, draggable scrollbar, sticky bottom, translated content, clipping.
 - `Input`: single-line editor, cursor, horizontal scroll, paste, Ctrl+A/E/U/K/W, submit/cancel.
 - `Select`: keyboard + mouse, hover selects, disabled items, descriptions.
-- `Dialog`: full-screen backdrop, centered card, close button, Esc/backdrop close, footer/header/body.
+- `Dialog`: full-screen backdrop, centered card, close button, Esc/backdrop close, footer/header/body; `ScrollBody: true` wraps `Body` in a `ScrollBox` with scrollbar so tall content scrolls instead of clipping.
 - `VirtualList`: variable-height items, only visible rows built, sticky bottom, wheel, draggable scrollbar, `ScrollToIndex`, `Reload` for content replacement, incremental append measurement, per-width height caches (bounded), and `ItemChanged(index)` single-row re-measure.
 - `Textarea`: multi-line editor, min/max visible lines, soft wrap (space-preferred + CJK char breaks) with visual-line up/down navigation and vertical scrolling, `NoWrap` horizontal scroll mode, dynamic height sync while typing, click mapping, Enter policy (`EnterSubmits`), `Ctrl+J` newline, submit/cancel.
 - `Markdown`: block parser (headings, paragraphs, bullet/ordered lists, blockquotes, fenced code blocks, horizontal rules), inline spans (`**bold**`, `*italic*`, `` `code` ``, links, autolinks, bare URLs, escapes), CJK word/char wrapping, `HeightFor(width)` / `MarkdownHeight` for virtualization, clickable links through `OnLink` + buffer link metadata.
@@ -134,7 +134,7 @@ Keys in the demo: `Ctrl+P` palette, `Ctrl+N` new session, `Ctrl+L` clear, `Ctrl+
 4. **VirtualList still measures every row on width change.** Append is now incremental and past widths are cached (bounded to a few layouts), so scrolling and growing a long session avoid O(n) work; switching to a never-seen width still measures all rows once. `ItemChanged(index)` re-measures one row and updates prefix sums in O(n - index); bulk changes should use `Invalidate()`.
 5. **No IME composition UI.** Committed text and paste work (including soft-wrapped CJK input), but an inline pre-edit/composition view is not implemented.
 6. **Layout runs on every render.** There is no dirty-subtree layout cache or viewport culling above VirtualList.
-7. **Dialog content can clip.** Cards are clamped to the screen (`MaxWidth/MaxHeight = 100%`), but only widgets such as `ScrollBox` scroll; a tall non-scrolling body will be cut.
+7. **Dialog content can clip unless opted in.** Cards are clamped to the screen (`MaxWidth/MaxHeight = 100%`); `DialogOptions.ScrollBody` wraps the body in a scrolling `ScrollBox` (wheel + scrollbar), but non-scrolling bodies still cut tall content.
 8. **No media.** No Kitty/Sixel image integration, video, audio, frame buffer, or 3D. tcell can lock a region for sixel but encoding/transport is not implemented.
 9. **No stable API/version tag.** Everything is pre-1.0 and may move.
 

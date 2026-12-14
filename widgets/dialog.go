@@ -8,7 +8,11 @@ type DialogOptions struct {
 	Width       int
 	Style       core.Style
 	BorderStyle core.Style
-	OnClose     func()
+	// ScrollBody wraps Body in a ScrollBox with a scrollbar so tall dialog
+	// content scrolls with the wheel instead of being clipped by the card's
+	// max height.
+	ScrollBody bool
+	OnClose    func()
 }
 
 type Dialog struct {
@@ -17,6 +21,7 @@ type Dialog struct {
 	Header      *core.Node
 	Body        *core.Node
 	Footer      *core.Node
+	Scroll      *ScrollBox
 	Title       *Text
 	CloseButton *Button
 
@@ -80,7 +85,21 @@ func NewDialog(opts DialogOptions) *Dialog {
 
 	d.Body = core.NewNode(opts.ID + ".body")
 	d.Body.Style.Direction = core.Column
-	d.Card.AddChild(d.Body)
+	if opts.ScrollBody {
+		scroll := NewScrollBox(opts.ID+".scroll", ScrollBoxOptions{
+			Background:    core.Style{Bg: opts.Style.Bg},
+			ShowScrollbar: true,
+		})
+		scroll.Node.Style.FlexGrow = 1
+		scroll.Node.Style.FlexShrink = 1
+		scroll.Node.Style.MinHeight = core.Px(1)
+		d.Body.Style.FlexShrink = 0
+		scroll.Append(d.Body)
+		d.Scroll = scroll
+		d.Card.AddChild(scroll.Node)
+	} else {
+		d.Card.AddChild(d.Body)
+	}
 
 	d.Footer = core.NewNode(opts.ID + ".footer")
 	d.Footer.Style.Direction = core.Row
