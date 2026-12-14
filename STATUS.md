@@ -11,7 +11,7 @@ Git: initialized; milestone commits on `main` (no remote yet).
 
 - Feasibility is validated: a retained renderable tree on tcell reproduces the opencode/OpenTUI interaction model (per-node hit testing, hover, clicks, wheel, dialogs, shared keyboard/mouse commands).
 - The library MVP and an interactive demo exist and pass the test suite.
-- Phase 1 is complete: `VirtualList`, `Textarea`, `Markdown` + `CodeBlock`, `Diff`/`TextTable`/`LineNumber`, cell-level selection/copy, focus/panel/route stacks, golden snapshots, and clipboard/toast/spinner helpers are implemented and wired into the demo.
+- Phase 1 is complete: `VirtualList`, `Textarea`, `Markdown` + `CodeBlock`, `Diff`/`TextTable`/`LineNumber`, cell-level selection/copy, focus/panel/route stacks, `opentui.Navigator` route/view binding, golden snapshots, and clipboard/toast/spinner helpers are implemented and wired into the demo.
 - Next blockers for ggcode parity: IME composition polish and the Phase 2 shell spike. P2-1 requires publishing go-opentui with a git remote/tag so ggcode can import it via `require` (never commit a local `replace`); work must happen on a ggcode worktree/branch. See `ROADMAP.md`.
 
 ## Verification (current tree)
@@ -70,7 +70,8 @@ Keys in the demo: `Ctrl+P` palette, `Ctrl+N` new session, `Ctrl+L` clear, `Ctrl+
 - Rendering: layout → draw buffer → blit → cursor → `tcell.Show()`.
 - Mouse state machine: down/up/click, double-click count, hover enter/leave along old/new paths, wheel, drag button state, scrollbar drag support via widgets.
 - Focus/Tab traversal, cursor placement, overlay layer, per-application keymap.
-- Focus stack and panel/layer stack (`opentui/layers.go`): `FocusStack.Push/Pop`, `PushLayer/PopLayer/CloseTopLayer/TopLayer/Layers`, modal vs `PassThrough` hit testing, z-order (newest layer draws and hits first), Esc unwinds the top layer, and detached dialog roots reconcile automatically with focus restoration. Key and Tab routing are scoped to the active top layer; global keymap commands still fire while a modal is open. `route.Stack` provides a small app-level navigation stack.
+- Focus stack and panel/layer stack (`opentui/layers.go`): `FocusStack.Push/Pop`, `PushLayer/PopLayer/CloseTopLayer/TopLayer/Layers`, modal vs `PassThrough` hit testing, z-order (newest layer draws and hits first), Esc unwinds the top layer, and detached dialog roots reconcile automatically with focus restoration. Key and Tab routing are scoped to the active top layer; global keymap commands still fire while a modal is open. `App.AddLayerObserver(fn)` reports layer removals (including self-detached dialogs) before the layer's `OnClose`. `route.Stack` provides a small app-level navigation stack.
+- Route/view binding (`opentui/navigator.go`): `NewNavigator(app)` binds `route.Route` keys to `opentui.ViewBinding{Node, Focus, Modal, PassThrough, Close, OnShow, OnHide, OnClose}`. Non-modal routes show only the top base node and manage focus; modal routes push layers and reconcile self-closing dialogs through the layer observer. `Push`, `Replace`, `Pop`, `Top`, `All`, `Len`, `Bind`, and `Unbind` are covered by tests; the chat demo now uses `Navigator` instead of manual view visibility/focus/route bookkeeping.
 - `App.Post` for UI-thread mutations; `RequestRender` coalescing.
 - `App.LinkAt(x, y)` returns hyperlink metadata from the last rendered cell buffer.
 - Cell-level selection state in `App`: drag-select with left button, reverse/selection highlight applied after root+overlay draw, copy on release, `Ctrl+Shift+C` copy, Shift+arrows/Home/End keyboard extension from the focused cursor, `App.SelectionActive/SelectionText/ClearSelection/CopySelection`. Drag selection suppresses click synthesis (including <=2-cell drags) while normal clicks still work. Drags also select over `Input`, `Textarea`, and `Dialog` content via `Node.AllowSelection`; scrollbar/empty list targets set `Node.BlockSelection` so scrollbar drags never select.
@@ -118,7 +119,7 @@ Keys in the demo: `Ctrl+P` palette, `Ctrl+N` new session, `Ctrl+L` clear, `Ctrl+
 - `textutil`: widths, word/char wrapping, truncation.
 - `keymap`: binding/dispatch and key string normalization.
 - `widgets`: input editing, select hover/click/disabled/MaxVisible window+wheel, scrollbox offsets/sticky/clamp, virtual list visible ranges/sticky/reload/incremental append/width cache/ItemChanged/10k scroll bounds, textarea editing/submit/vertical movement/height clamp/soft wrap CJK/word wrap/click mapping/NoWrap horizontal scroll, markdown block/inline parsing/CJK wrapping/links/height parity, codeblock label/numbers/wrapping/highlight/truncate, diff coloring/wrap/truncate/height, texttable alignment/wrapping/CJK/height parity/cache invalidation, linenumber gutter/defaults/highlight, spinner frames/advance/narrow truncation/height, toast wrapping/width/click dismiss/idempotence.
-- `opentui`: mouse run loop, focus/layers, selection and clipboard feedback (including drag selection over Input/Textarea/Dialog content and scrollbar opt-out), toast overlay click/stacking/auto-dismiss, ticker/spinner start-stop, clipboard simulation event path, render-frame snapshots.
+- `opentui`: mouse run loop, focus/layers, Navigator route/view binding (base visibility/focus/callbacks, modal layers, external dialog detach reconciliation, replace, unbind), selection and clipboard feedback (including drag selection over Input/Textarea/Dialog content and scrollbar opt-out), toast overlay click/stacking/auto-dismiss, ticker/spinner start-stop, clipboard simulation event path, render-frame snapshots.
 - `opentui`: render text, mouse click+hover, drag selection copy + click suppression, scrollbar drag non-selection, keyboard selection + Ctrl+Shift+C, mouse motion flags, key routing/focus/keymap, markdown link click through the app with buffer link metadata, focus stack push/pop, nested dialogs/Esc unwind/focus restoration, hidden-layer key isolation, modal layer hit testing/backdrop dismiss, full run loop with a simulation screen.
 - `route`: stack push/pop/replace/top/len/all-copy/clear.
 - `snapshot`: serialization of styles/wide runes, tree capture, line diff.
@@ -130,26 +131,25 @@ Keys in the demo: `Ctrl+P` palette, `Ctrl+N` new session, `Ctrl+L` clear, `Ctrl+
 
 1. **Advanced diff/table features are still missing.** `Diff` renders unified diff text (no side-by-side or diff computation), `TextTable` is plain text (no borders/spans), and `LineNumber` is a fixed-count gutter.
 2. **Text selection is cell-level and not yet wired into every widget.** Drag selection works on transcript/content nodes, `Input`, `Textarea`, and `Dialog` content; scrollbar and empty scroll/list targets block drags, and other widgets that consume `MouseDown` without opting in (`Node.AllowSelection`) do not start a selection yet. `Node.BlockSelection` opts a target node out. Keyboard selection extends from the focused cursor/cell. Workaround for arbitrary text: `-mouse=false` (or `SetMouseCapture(false)`) for native terminal selection.
-3. **Route/view binding is still application-owned.** `route.Stack` tracks navigation and `opentui` layers handle focus, z-order, and key isolation, but the demo still maps route IDs to widget visibility by hand; there is no generic route-to-view binder yet.
-4. **VirtualList still measures every row on width change.** Append is now incremental and past widths are cached (bounded to a few layouts), so scrolling and growing a long session avoid O(n) work; switching to a never-seen width still measures all rows once. `ItemChanged(index)` re-measures one row and updates prefix sums in O(n - index); bulk changes should use `Invalidate()`.
-5. **No IME composition UI.** Committed text and paste work (including soft-wrapped CJK input), but an inline pre-edit/composition view is not implemented.
-6. **Layout is whole-tree on dirty frames.** `App` skips layout when the tree is clean and the size is unchanged, but any dirty node still recomputes the whole tree; there is no dirty-subtree cache or viewport culling above VirtualList.
-7. **Dialog content can clip unless opted in.** Cards are clamped to the screen (`MaxWidth/MaxHeight = 100%`); `DialogOptions.ScrollBody` wraps the body in a scrolling `ScrollBox` (wheel + scrollbar), but non-scrolling bodies still cut tall content.
-8. **No media.** No Kitty/Sixel image integration, video, audio, frame buffer, or 3D. tcell can lock a region for sixel but encoding/transport is not implemented.
-9. **No stable API/version tag or git remote.** Everything is pre-1.0 and may move; publish the module (`git remote` + `v0.x.y` tag) before ggcode can add a clean `require` dependency for Phase 2.
+3. **VirtualList still measures every row on width change.** Append is now incremental and past widths are cached (bounded to a few layouts), so scrolling and growing a long session avoid O(n) work; switching to a never-seen width still measures all rows once. `ItemChanged(index)` re-measures one row and updates prefix sums in O(n - index); bulk changes should use `Invalidate()`.
+4. **No IME composition UI.** Committed text and paste work (including soft-wrapped CJK input), but an inline pre-edit/composition view is not implemented.
+5. **Layout is whole-tree on dirty frames.** `App` skips layout when the tree is clean and the size is unchanged, but any dirty node still recomputes the whole tree; there is no dirty-subtree cache or viewport culling above VirtualList.
+6. **Dialog content can clip unless opted in.** Cards are clamped to the screen (`MaxWidth/MaxHeight = 100%`); `DialogOptions.ScrollBody` wraps the body in a scrolling `ScrollBox` (wheel + scrollbar), but non-scrolling bodies still cut tall content.
+7. **No media.** No Kitty/Sixel image integration, video, audio, frame buffer, or 3D. tcell can lock a region for sixel but encoding/transport is not implemented.
+8. **No stable API/version tag or git remote.** Everything is pre-1.0 and may move; publish the module (`git remote` + `v0.x.y` tag) before ggcode can add a clean `require` dependency for Phase 2.
 
 ### Priority 2 — paper cuts / follow-ups
 
 - `VirtualList` rows are built only for the visible window; `SetCount` append is incremental, `ItemChanged(index)` updates one row, `Invalidate()` or `Reload(n)` drops all caches. Width switches restore from a small per-width cache (max 4 widths).
 - The demo's `messageHeight` duplicates the text-wrap calculation used by `Text`; these must stay in sync or rows clip/gap.
-- `Select` is not scrollable inside dialogs; many commands will overflow.
+- `Select` supports `MaxVisible` row windowing, so long lists fit inside dialogs; the demo palette sets it to 8.
 - Selection coordinates are screen cells; scrolling the underlying content does not move an existing selection. A new press clears it.
 - `Textarea.SetValue` does not call `OnChange`.
 - `App` supports `MouseMotionAll` / `MouseMotionCell` and runtime `SetMouseCapture(bool)`.
 - Double-click is exposed as `ClickCount == 2`, not a separate `MouseDoubleClick` action.
 - Programmatic `App.Focus` can still point at a hidden or inactive-layer node; key and Tab routing ignore it, and `PushLayer` saves/restores focus through `FocusStack`.
 - Background inheritance depends on drawing through `DrawContext.Fill`/`.Text`; direct buffer writes bypass it.
-- Golden snapshots cover six component fixtures at a single 72x24 size; there is no multi-size/theme matrix or semantic diff beyond line-level text/style comparison.
+- Golden snapshots cover nine component fixtures at a single 72x24 size; there is no multi-size/theme matrix or semantic diff beyond line-level text/style comparison.
 - `Dialog.Close` is idempotent; `DialogOptions.OnClose` runs after removal for application cleanup, while focus restoration is handled by the layer's saved `FocusStack` entry on the next event/render.
 
 ## Repository state / handoff notes
@@ -160,6 +160,6 @@ Keys in the demo: `Ctrl+P` palette, `Ctrl+N` new session, `Ctrl+L` clear, `Ctrl+
 
 ## Immediate next actions
 
-1. Start the ggcode `internal/tui2` shell spike (`P2-1`).
+1. Publish go-opentui once a git remote is configured (`git push` + `v0.x.y` tag), then start the ggcode `internal/tui2` shell spike (`P2-1`) in its own worktree/branch using `require github.com/topcheer/go-opentui <tag>` (never commit a local `replace`).
 
 Detailed task scopes, acceptance criteria and ordering are in `ROADMAP.md`.

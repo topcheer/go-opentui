@@ -52,7 +52,7 @@ done
 - `HitTest` returns the deepest visible node under the cursor. Mouse events bubble to ancestors until a handler returns `true` or `ev.Stop()` is called.
 - `MouseEnter` / `MouseLeave` are delivered directly to the affected nodes (not bubbled); hover styling belongs in `EventFunc`.
 - A click is synthesized from press/release on the same node within 2 cells; a second click within 420 ms sets `ClickCount = 2`.
-- Dialogs and panels open through `App.PushLayer` with `LayerOptions{Focus, Close}`. The previous focus is saved on `App.FocusStack()` and restored when the layer closes; `Dialog.Close()` detaches its root and the app reconciles the layer automatically. `Esc` unwinds the top layer even when focus is nil or unhandled. Modal layers (the default) swallow pointer events outside their node and scope key/Tab routing to the top layer; `PassThrough: true` opts out. Global `Keymap` commands still run while a modal is open. `route.Stack` tracks app-level navigation (`Home`/`Session`/`Panel`/`Dialog`).
+- Dialogs and panels open through `App.PushLayer` with `LayerOptions{Focus, Close}`. The previous focus is saved on `App.FocusStack()` and restored when the layer closes; `Dialog.Close()` detaches its root and the app reconciles the layer automatically. `Esc` unwinds the top layer even when focus is nil or unhandled. Modal layers (the default) swallow pointer events outside their node and scope key/Tab routing to the top layer; `PassThrough: true` opts out. Global `Keymap` commands still run while a modal is open. `route.Stack` tracks app-level navigation (`Home`/`Session`/`Panel`/`Dialog`). For routed apps, bind routes to views with `opentui.NewNavigator(app)` and `ViewBinding{Node, Focus, Modal, Close, ...}`: non-modal routes manage base visibility/focus, modal routes push layers, and `App.AddLayerObserver` reconciles self-detaching dialogs so `Navigator.Pop`/callbacks stay in sync.
 - Mouse capture is enabled by `Options.Mouse`. `go run ./examples/chat -mouse=false` restores terminal-native text selection; `-motion=cell` requests drag-only motion (no hover). `App.SetMouseCapture(bool)` toggles at runtime.
 - Drag selection is cell-buffer based: a left drag past the anchor cell activates it and suppresses click synthesis; releasing copies to clipboard; `Ctrl+Shift+C` copies again. Widgets that consume `MouseDown` (scrollbar, Input/Textarea, Dialog card) do not begin drag selection. Shift+arrows/Home/End extend a selection from the focused cursor/cell via `App.handleKey`.
 
@@ -63,7 +63,7 @@ done
 | `core/` | geometry, colors, styles, layout style, keys, events, cell buffer, renderable node |
 | `layout/` | flex measure/placement, `SkipLayout`, `Place` |
 | `textutil/` | grapheme width, word/char wrapping, truncation |
-| `opentui/` | tcell loop, render/blit, mouse state machine, focus + focus stack, panel layers, keymap wiring |
+| `opentui/` | tcell loop, render/blit, mouse state machine, focus + focus stack, panel layers, route/view `Navigator`, keymap wiring |
 | `widgets/` | Text, Box, Button, Card, ScrollBox, Input, Select, Dialog, VirtualList, Textarea, Markdown, CodeBlock, Diff, TextTable, LineNumber |
 | `route/` | application-level navigation stack (`Home`, `Session`, `Panel`, `Dialog`) |
 | `snapshot/` | SimulationScreen capture, serialization, golden comparison + diff |

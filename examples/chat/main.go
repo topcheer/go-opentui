@@ -87,7 +87,7 @@ type demo struct {
 
 	detail *widgets.Dialog
 
-	routes route.Stack
+	nav *opentui.Navigator
 }
 
 func main() {
@@ -130,11 +130,16 @@ func main() {
 
 	d.build()
 	d.bind()
-	d.routes.Push(route.Route{Kind: route.Session, ID: d.sessions[0].name})
+	d.nav = opentui.NewNavigator(d.app)
+	for _, s := range d.sessions {
+		d.bindSessionRoute(s.name)
+	}
+	d.nav.Bind(route.Route{Kind: route.Panel, ID: "files"}, opentui.ViewBinding{Node: d.placeholderWrap})
+	d.nav.Bind(route.Route{Kind: route.Panel, ID: "settings"}, opentui.ViewBinding{Node: d.placeholderWrap})
+	d.nav.Push(route.Route{Kind: route.Session, ID: d.sessions[0].name})
 	d.rebuildRows()
 	d.updateTabs()
 	d.reloadMessages()
-	d.app.Focus(d.composer.Node)
 
 	if err := d.app.Run(); err != nil {
 		fmt.Fprintln(os.Stderr, err)
@@ -531,16 +536,25 @@ func (d *demo) buildMessage(index int) *core.Node {
 	return wrap
 }
 
+func (d *demo) bindSessionRoute(name string) {
+	d.nav.Bind(route.Route{Kind: route.Session, ID: name}, opentui.ViewBinding{
+		Node:  d.chatView,
+		Focus: d.composer.Node,
+	})
+}
+
 func (d *demo) switchSession(index int) {
 	if index < 0 || index >= len(d.sessions) {
 		return
 	}
 	d.active = index
-	d.routes.Replace(route.Route{Kind: route.Session, ID: d.sessions[index].name})
+	if d.activeTab != 0 {
+		d.activeTab = 0
+		d.updateTabs()
+	}
+	d.nav.Replace(route.Route{Kind: route.Session, ID: d.sessions[index].name})
 	d.updateRows()
 	d.reloadMessages()
-	d.showChat()
-	d.app.Focus(d.composer.Node)
 	d.setStatus("session: " + d.sessions[index].name)
 }
 
@@ -552,6 +566,7 @@ func (d *demo) newSession() {
 			{role: "system", text: "New session. Type below, or press Ctrl+P for the command palette."},
 		},
 	})
+	d.bindSessionRoute(name)
 	d.rebuildRows()
 	d.switchSession(len(d.sessions) - 1)
 }
@@ -577,7 +592,6 @@ func (d *demo) send(text string) {
 	d.list.SetCount(len(s.messages))
 	d.list.ScrollToBottom()
 	d.showChat()
-	d.app.Focus(d.composer.Node)
 	d.setStatus("sent · " + textutil.Truncate(text, 48, "…"))
 }
 
@@ -586,30 +600,15 @@ func (d *demo) selectTab(index int) {
 	d.updateTabs()
 	switch index {
 	case 0:
-		d.routes.Replace(route.Route{Kind: route.Session, ID: d.sessions[d.active].name})
-		d.chatView.Visible = true
-		d.placeholderWrap.Visible = false
-		d.chatView.MarkDirty()
-		d.placeholderWrap.MarkDirty()
-		d.app.Focus(d.composer.Node)
+		d.nav.Replace(route.Route{Kind: route.Session, ID: d.sessions[d.active].name})
 		d.setStatus("view: chat")
 	case 1:
-		d.routes.Replace(route.Route{Kind: route.Panel, ID: "files"})
 		d.placeholder.SetText("Files view\n\nThis demo keeps the scope to the interaction model.\nEvery panel, row and dialog below is a renderable node with real bounds.")
-		d.placeholderWrap.Visible = true
-		d.chatView.Visible = false
-		d.chatView.MarkDirty()
-		d.placeholderWrap.MarkDirty()
-		d.app.Focus(nil)
+		d.nav.Replace(route.Route{Kind: route.Panel, ID: "files"})
 		d.setStatus("view: files")
 	default:
-		d.routes.Replace(route.Route{Kind: route.Panel, ID: "settings"})
 		d.placeholder.SetText("Settings view\n\nHeader, sidebar, transcript, composer and status bar are all flex nodes.\nClick the sidebar to navigate, or press Ctrl+P.")
-		d.placeholderWrap.Visible = true
-		d.chatView.Visible = false
-		d.chatView.MarkDirty()
-		d.placeholderWrap.MarkDirty()
-		d.app.Focus(nil)
+		d.nav.Replace(route.Route{Kind: route.Panel, ID: "settings"})
 		d.setStatus("view: settings")
 	}
 }
@@ -619,20 +618,11 @@ func (d *demo) showChat() {
 		d.activeTab = 0
 		d.updateTabs()
 	}
-	d.chatView.Visible = true
-	d.placeholderWrap.Visible = false
-	d.chatView.MarkDirty()
-	d.placeholderWrap.MarkDirty()
+	d.nav.Replace(route.Route{Kind: route.Session, ID: d.sessions[d.active].name})
 }
 
 func (d *demo) setStatus(text string) {
 	d.status.SetText(text)
-}
-
-func (d *demo) popDialogRoute(id string) {
-	if top, ok := d.routes.Top(); ok && top.Kind == route.Dialog && top.ID == id {
-		d.routes.Pop()
-	}
 }
 
 func (d *demo) openLatest() {
@@ -652,16 +642,14 @@ func (d *demo) openMessage(index int) {
 		return
 	}
 	msg := s.messages[index]
+	cleanup := func() { d.detail = nil }
 	dlg := widgets.NewDialog(widgets.DialogOptions{
 		ID:          "message.detail",
 		Title:       strings.ToUpper(msg.role) + " · message",
 		Width:       72,
 		Style:       core.Style{Bg: d.th.surface, Fg: d.th.text},
 		BorderStyle: core.Style{Fg: d.th.accent},
-		OnClose: func() {
-			d.detail = nil
-			d.popDialogRoute("message.detail")
-		},
+		OnClose:     cleanup,
 	})
 	scroll := widgets.NewScrollBox("message.detail.scroll", widgets.ScrollBoxOptions{
 		Background:    core.Style{Bg: d.th.surface},
@@ -690,9 +678,17 @@ func (d *demo) openMessage(index int) {
 	})
 	dlg.Footer.Style.Margin.Top = 1
 	dlg.Footer.AddChild(hint.Node)
-	d.routes.Push(route.Route{Kind: route.Dialog, ID: "message.detail"})
+	r := route.Route{Kind: route.Dialog, ID: "message.detail"}
 	d.detail = dlg
-	d.app.PushLayer(dlg.Root, opentui.LayerOptions{Focus: dlg.Root, Close: dlg.Close})
+	d.nav.Bind(r, opentui.ViewBinding{
+		Node: dlg.Root, Focus: dlg.Root, Modal: true,
+		Close: dlg.Close, OnClose: cleanup,
+	})
+	if !d.nav.Push(r) {
+		cleanup()
+		dlg.Close()
+		return
+	}
 }
 
 func (d *demo) commands() []command {
@@ -726,18 +722,18 @@ func (d *demo) openPalette() {
 		return
 	}
 	d.paletteCommands = d.commands()
+	cleanup := func() {
+		d.palette = nil
+		d.paletteFilter = nil
+		d.paletteSelect = nil
+	}
 	dlg := widgets.NewDialog(widgets.DialogOptions{
 		ID:          "palette",
 		Title:       "Commands",
 		Width:       64,
 		Style:       core.Style{Bg: d.th.surface, Fg: d.th.text},
 		BorderStyle: core.Style{Fg: d.th.accent},
-		OnClose: func() {
-			d.palette = nil
-			d.paletteFilter = nil
-			d.paletteSelect = nil
-			d.popDialogRoute("palette")
-		},
+		OnClose:     cleanup,
 	})
 	filter := widgets.NewInput("palette.filter", widgets.InputOptions{
 		Style:       core.Style{Bg: d.th.panel, Fg: d.th.text},
@@ -769,12 +765,20 @@ func (d *demo) openPalette() {
 	dlg.Footer.Style.Margin.Top = 1
 	dlg.Footer.AddChild(hint.Node)
 
-	d.routes.Push(route.Route{Kind: route.Dialog, ID: "palette"})
 	d.palette = dlg
 	d.paletteFilter = filter
 	d.paletteSelect = sel
 	d.filterPalette("")
-	d.app.PushLayer(dlg.Root, opentui.LayerOptions{Focus: filter.Node, Close: dlg.Close})
+	r := route.Route{Kind: route.Dialog, ID: "palette"}
+	d.nav.Bind(r, opentui.ViewBinding{
+		Node: dlg.Root, Focus: filter.Node, Modal: true,
+		Close: dlg.Close, OnClose: cleanup,
+	})
+	if !d.nav.Push(r) {
+		cleanup()
+		dlg.Close()
+		return
+	}
 }
 
 func (d *demo) filterPalette(query string) {

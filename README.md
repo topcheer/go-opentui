@@ -141,13 +141,13 @@ OpenTUI is a Zig-native renderer with SolidJS bindings. This project borrows the
 | `useMouse` renderer option | `opentui.Options.Mouse` + tcell mouse flags |
 | Solid reactivity | explicit `MarkDirty()` + `App.Post()` |
 | `keymap.dispatch()` | `keymap.Registry.Dispatch()` |
-| Route provider / dialog stack | application state + `App.Overlay()` (router/stack abstraction planned) |
+| Route provider / dialog stack | `opentui.Navigator` + `ViewBinding` + `App.PushLayer`/`FocusStack` |
 
 ## Migrating ggcode
 
 See [DESIGN.md](DESIGN.md) for the analysis and migration plan, and [ROADMAP.md](ROADMAP.md) for the ordered backlog. Short version:
 
-1. Finish the remaining shell widgets (Markdown/code/diff, selection/copy, router/focus stack, toast/spinner).
+1. Finish the remaining shell widgets (Markdown/code/diff, selection/copy, router/focus stack, toast/spinner) and publish the module before importing it into ggcode.
 2. Build a `ggcode --tui=opentui` shell in a new `internal/tui2` package, reusing the existing agent/event layer through `App.Post`.
 3. Port the shell first (header, session sidebar, transcript, composer, command palette, approval dialogs), keep Bubble Tea as fallback.
 4. Port panels incrementally; parity tests via tcell simulation and golden frames.

@@ -51,6 +51,7 @@ type App struct {
 	focus      *core.Node
 	focusStack *FocusStack
 	layers     []*Layer
+	layerHooks []func(*Layer)
 	buf        *core.Buffer
 	layoutRoot *core.Node
 

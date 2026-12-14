@@ -204,6 +204,17 @@ func (a *App) Layers() []*Layer {
 	return out
 }
 
+// AddLayerObserver registers fn to run after a layer is removed from the app's
+// panel stack, including layers whose node detached itself (for example
+// Dialog.Close) and layers popped directly with PopLayer. Observers run before
+// the layer's OnClose hook so higher-level bookkeeping such as Navigator route
+// entries is already updated when widget cleanup runs.
+func (a *App) AddLayerObserver(fn func(*Layer)) {
+	if fn != nil {
+		a.layerHooks = append(a.layerHooks, fn)
+	}
+}
+
 // PopLayer removes l from the stack, detaches its node, restores focus and
 // runs its OnClose hook. It does not invoke l.Close; use CloseTopLayer when
 // closing through the widget's own dismiss path.
@@ -261,6 +272,13 @@ func (a *App) removeLayerAt(i int) *Layer {
 		a.focusStack.popLayer(l)
 	} else {
 		a.focusStack.removeLayer(l)
+	}
+	if len(a.layerHooks) > 0 {
+		hooks := make([]func(*Layer), len(a.layerHooks))
+		copy(hooks, a.layerHooks)
+		for _, fn := range hooks {
+			fn(l)
+		}
 	}
 	if l.OnClose != nil && !l.closed {
 		l.closed = true
