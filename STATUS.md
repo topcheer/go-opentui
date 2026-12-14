@@ -12,7 +12,7 @@ Git: initialized; milestone commits on `main` (no remote yet).
 - Feasibility is validated: a retained renderable tree on tcell reproduces the opencode/OpenTUI interaction model (per-node hit testing, hover, clicks, wheel, dialogs, shared keyboard/mouse commands).
 - The library MVP and an interactive demo exist and pass the test suite.
 - Phase 1 is in progress: `VirtualList`, `Textarea`, `Markdown` + `CodeBlock`, cell-level selection/copy, and the focus/panel/route stacks are implemented and wired into the demo.
-- Next blockers for ggcode parity: IME composition polish and the remaining Phase 1 widgets (Diff/TextTable/LineNumber). See `ROADMAP.md`.
+- Next blockers for ggcode parity: IME composition polish, P1-8 overlay polish (toast/spinner), then the Phase 2 shell spike. See `ROADMAP.md`.
 
 ## Verification (current tree)
 
@@ -91,6 +91,9 @@ Keys in the demo: `Ctrl+P` palette, `Ctrl+N` new session, `Ctrl+L` clear, `Ctrl+
 - `Textarea`: multi-line editor, min/max visible lines, soft wrap (space-preferred + CJK char breaks) with visual-line up/down navigation and vertical scrolling, `NoWrap` horizontal scroll mode, dynamic height sync while typing, click mapping, Enter policy (`EnterSubmits`), `Ctrl+J` newline, submit/cancel.
 - `Markdown`: block parser (headings, paragraphs, bullet/ordered lists, blockquotes, fenced code blocks, horizontal rules), inline spans (`**bold**`, `*italic*`, `` `code` ``, links, autolinks, bare URLs, escapes), CJK word/char wrapping, `HeightFor(width)` / `MarkdownHeight` for virtualization, clickable links through `OnLink` + buffer link metadata.
 - `CodeBlock`: language label, background fill, optional line numbers, tabs expansion, char wrapping or truncation, simple keyword/string/comment/number token coloring, `HeightFor(width)`.
+- `Diff`: unified-diff viewer with file/meta/hunk/add/del/context styling, optional char wrapping or ellipsis truncation, padding, `SetText`, `Invalidate`, and `HeightFor(width)` for virtualization.
+- `TextTable`: aligned columns with headers, per-column alignment, word/CJK wrapping, widest-column shrinking, `SetHeaders/SetRows/Invalidate`, and `HeightFor(width)` matching draw.
+- `LineNumber`: standalone right-aligned gutter (`Start`, `Count`, `Current` highlight, custom `Separator`) with `HeightFor(width)` returning the line count.
 
 - Demo (`examples/chat/`) renders assistant messages with `Markdown` and a shared `markdownOptions` theme; `messageHeight` uses `MarkdownHeight` so virtual rows match rendered heights. Clicking a link sets the status bar.
 
@@ -103,7 +106,7 @@ Keys in the demo: `Ctrl+P` palette, `Ctrl+N` new session, `Ctrl+L` clear, `Ctrl+
 ### Snapshot and storybook (`snapshot/`, `examples/storybook/`)
 
 - `snapshot.Capture` renders a tree on a `tcell.SimulationScreen` (via `App.RenderFrame`) and returns a deterministic golden format: a size header, text rows with row prefixes, and compact non-default style spans (`fg`/`bg`/attributes) that skip wide-rune continuation cells. `snapshot.Assert` compares against `testdata/<name>.golden` and supports `-update`; `snapshot.Diff` prints a readable line diff.
-- `examples/storybook` is an interactive fixture browser (`ctrl+n/ctrl+p` next/prev, `1-6` jump, `tab` focus, `ctrl+q` quit) with six fixtures: text, select, dialog, virtual list, textarea (soft-wrap CJK), and markdown. `go test ./examples/storybook -update` regenerates `examples/storybook/testdata/*.golden`.
+- `examples/storybook` is an interactive fixture browser (`ctrl+n/ctrl+p` next/prev, `1-9` jump, `tab` focus, `ctrl+q` quit) with nine fixtures: text, select, dialog, virtual list, textarea (soft-wrap CJK), markdown, diff, text table, and line numbers. `go test ./examples/storybook -update` regenerates `examples/storybook/testdata/*.golden`.
 
 ### Tests
 
@@ -111,17 +114,17 @@ Keys in the demo: `Ctrl+P` palette, `Ctrl+N` new session, `Ctrl+L` clear, `Ctrl+
 - `layout`: row/column, grow, justify/align, percent/min/max, absolute, margin, space-between.
 - `textutil`: widths, word/char wrapping, truncation.
 - `keymap`: binding/dispatch and key string normalization.
-- `widgets`: input editing, select hover/click/disabled, scrollbox offsets/sticky/clamp, virtual list visible ranges/sticky/reload/incremental append/width cache/ItemChanged/10k scroll bounds, textarea editing/submit/vertical movement/height clamp/soft wrap CJK/word wrap/click mapping/NoWrap horizontal scroll, markdown block/inline parsing/CJK wrapping/links/height parity, codeblock label/numbers/wrapping/highlight/truncate.
+- `widgets`: input editing, select hover/click/disabled, scrollbox offsets/sticky/clamp, virtual list visible ranges/sticky/reload/incremental append/width cache/ItemChanged/10k scroll bounds, textarea editing/submit/vertical movement/height clamp/soft wrap CJK/word wrap/click mapping/NoWrap horizontal scroll, markdown block/inline parsing/CJK wrapping/links/height parity, codeblock label/numbers/wrapping/highlight/truncate, diff coloring/wrap/truncate/height, texttable alignment/wrapping/CJK/height parity/cache invalidation, linenumber gutter/defaults/highlight.
 - `opentui`: render text, mouse click+hover, drag selection copy + click suppression, scrollbar drag non-selection, keyboard selection + Ctrl+Shift+C, mouse motion flags, key routing/focus/keymap, markdown link click through the app with buffer link metadata, focus stack push/pop, nested dialogs/Esc unwind/focus restoration, hidden-layer key isolation, modal layer hit testing/backdrop dismiss, full run loop with a simulation screen.
 - `route`: stack push/pop/replace/top/len/all-copy/clear.
 - `snapshot`: serialization of styles/wide runes, tree capture, line diff.
-- `examples/storybook`: six golden fixtures compared against `testdata/*.golden` (no flakiness across runs).
+- `examples/storybook`: nine golden fixtures compared against `testdata/*.golden` (no flakiness across runs).
 
 ## Known gaps
 
 ### Priority 1 — blocks ggcode shell parity
 
-1. **Diff/table/line-number widgets are missing.** Markdown/code blocks are done, but there is no standalone diff viewer, column table widget, or reusable line-number gutter component yet.
+1. **Advanced diff/table and P1-8 overlay polish are still missing.** `Diff` renders unified diff text (no side-by-side or diff computation), `TextTable` is plain text (no borders/spans), `LineNumber` is a fixed-count gutter, and toast/spinner animation is not implemented yet.
 2. **Text selection is cell-level and not yet wired into every widget.** Drag selection works on transcript/content nodes and copies via OSC52 + platform fallback; widgets that consume `MouseDown` (Input/Textarea/Dialog card/scrollbars) do not start a drag selection. Keyboard selection extends from the focused cursor/cell. Workaround for arbitrary text: `-mouse=false` (or `SetMouseCapture(false)`) for native terminal selection.
 3. **Route/view binding is still application-owned.** `route.Stack` tracks navigation and `opentui` layers handle focus, z-order, and key isolation, but the demo still maps route IDs to widget visibility by hand; there is no generic route-to-view binder yet.
 4. **VirtualList still measures every row on width change.** Append is now incremental and past widths are cached (bounded to a few layouts), so scrolling and growing a long session avoid O(n) work; switching to a never-seen width still measures all rows once. `ItemChanged(index)` re-measures one row and updates prefix sums in O(n - index); bulk changes should use `Invalidate()`.
@@ -153,6 +156,6 @@ Keys in the demo: `Ctrl+P` palette, `Ctrl+N` new session, `Ctrl+L` clear, `Ctrl+
 
 ## Immediate next actions
 
-1. Add Diff/TextTable/LineNumber widgets (`P1-7`), then start the ggcode `internal/tui2` shell spike (`P2-1`).
+1. Add toast/spinner and notification overlay polish (`P1-8`), then start the ggcode `internal/tui2` shell spike (`P2-1`).
 
 Detailed task scopes, acceptance criteria and ordering are in `ROADMAP.md`.

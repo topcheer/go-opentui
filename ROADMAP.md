@@ -137,9 +137,9 @@ Acceptance:
 - At least 5 golden fixtures; failures show a readable diff.
 - No flakiness in CI.
 
-Status: done. `snapshot/` captures a tree via `App.RenderFrame` on a `tcell.SimulationScreen` (`Capture`), serializes text rows plus compact non-default style spans with wide-rune continuation handling (`Serialize`), compares `testdata/<name>.golden` (`Assert`), and reports a line-level LCS diff (`Diff`). `examples/storybook` provides six fixtures — text, select, dialog, virtual list, textarea, markdown — with six golden files at 72x24; it also runs interactively (`go run ./examples/storybook`, `ctrl+n/p`, `1-6`, `tab`, `ctrl+q`). Regenerate goldens with `go test ./examples/storybook -update`.
+Status: done. `snapshot/` captures a tree via `App.RenderFrame` on a `tcell.SimulationScreen` (`Capture`), serializes text rows plus compact non-default style spans with wide-rune continuation handling (`Serialize`), compares `testdata/<name>.golden` (`Assert`), and reports a line-level LCS diff (`Diff`). `examples/storybook` provides nine fixtures — text, select, dialog, virtual list, textarea, markdown, diff, text_table, line_numbers — with nine golden files at 72x24; it also runs interactively (`go run ./examples/storybook`, `ctrl+n/p`, `1-9`, `tab`, `ctrl+q`). Regenerate goldens with `go test ./examples/storybook -update`.
 
-### P1-7 Diff, code, table, line numbers (medium)
+### P1-7 Diff, code, table, line numbers (done)
 
 Goal: parity widgets for tool output and file views.
 
@@ -147,6 +147,8 @@ Goal: parity widgets for tool output and file views.
 - `TextTable`: simple column alignment with wrapping.
 - `LineNumber` gutter for code blocks.
 - All widgets must expose line counts/heights for virtualization.
+
+Status: done. Added `widgets.Diff` (unified diff text: metadata/file headers bold, hunk headers accent bold, additions green, deletions red, optional char wrapping or ellipsis truncation, `HeightFor`), `widgets.TextTable` (headers, per-column align, wrapping cells, natural-width-preserving column shrink, `HeightFor` matching draw), and `widgets.LineNumber` (standalone right-aligned gutter with `Start`/`Count`/`Current`/`Separator`, `HeightFor` = count). Tests cover coloring/wrapping/truncation, alignment/wrapping/CJK-width height parity, SetRows cache invalidation, and gutter rendering/highlighting. Storybook gained `diff`, `text_table`, and `line_numbers` fixtures (9 goldens total).
 
 ### P1-8 Clipboard, toast, spinner, notifications (medium-low)
 

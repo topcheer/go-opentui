@@ -1,0 +1,49 @@
+go-opentui snapshot 72x24
+00| go-opentui storybook              8 · TextTable alignment and wrapping |
+00~ 0-1 fg=default bg=#262626; 1-21 fg=#00afff bg=#262626 bold; 21-35 fg=default bg=#262626; 35-71 fg=#d0d0d0 bg=#262626; 71-72 fg=default bg=#262626
+01|                                                                        |
+01~ 0-72 fg=default bg=#1c1c1c
+02|  Session         Turns  Model     Notes                                |
+02~ 0-2 fg=default bg=#1c1c1c; 2-70 fg=#00afff bg=#1c1c1c bold; 70-72 fg=default bg=#1c1c1c
+03|  welcome            12  gpt-5     short note                           |
+03~ 0-2 fg=default bg=#1c1c1c; 2-70 fg=#d0d0d0 bg=#1c1c1c; 70-72 fg=default bg=#1c1c1c
+04|  layout-engine       8  claude    longer note that wraps inside its    |
+04~ 0-2 fg=default bg=#1c1c1c; 2-70 fg=#d0d0d0 bg=#1c1c1c; 70-72 fg=default bg=#1c1c1c
+05|                                   column when space is tight           |
+05~ 0-2 fg=default bg=#1c1c1c; 2-70 fg=#d0d0d0 bg=#1c1c1c; 70-72 fg=default bg=#1c1c1c
+06|  mouse-dispatch      5  本地模型  中文说明与 emoji 🌈                  |
+06~ 0-2 fg=default bg=#1c1c1c; 2-70 fg=#d0d0d0 bg=#1c1c1c; 70-72 fg=default bg=#1c1c1c
+07|                                                                        |
+07~ 0-72 fg=default bg=#1c1c1c
+08|                                                                        |
+08~ 0-72 fg=default bg=#1c1c1c
+09|                                                                        |
+09~ 0-72 fg=default bg=#1c1c1c
+10|                                                                        |
+10~ 0-72 fg=default bg=#1c1c1c
+11|                                                                        |
+11~ 0-72 fg=default bg=#1c1c1c
+12|                                                                        |
+12~ 0-72 fg=default bg=#1c1c1c
+13|                                                                        |
+13~ 0-72 fg=default bg=#1c1c1c
+14|                                                                        |
+14~ 0-72 fg=default bg=#1c1c1c
+15|                                                                        |
+15~ 0-72 fg=default bg=#1c1c1c
+16|                                                                        |
+16~ 0-72 fg=default bg=#1c1c1c
+17|                                                                        |
+17~ 0-72 fg=default bg=#1c1c1c
+18|                                                                        |
+18~ 0-72 fg=default bg=#1c1c1c
+19|                                                                        |
+19~ 0-72 fg=default bg=#1c1c1c
+20|                                                                        |
+20~ 0-72 fg=default bg=#1c1c1c
+21|                                                                        |
+21~ 0-72 fg=default bg=#1c1c1c
+22|                                                                        |
+22~ 0-72 fg=default bg=#1c1c1c
+23| ctrl+n/p next/prev · 1-9 jump · tab focus · ctrl+q quit                |
+23~ 0-1 fg=default bg=#262626; 1-56 fg=#8a8a8a bg=#262626; 56-72 fg=default bg=#262626

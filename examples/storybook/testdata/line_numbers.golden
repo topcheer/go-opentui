@@ -1,0 +1,49 @@
+go-opentui snapshot 72x24
+00| go-opentui storybook         9 · LineNumber gutter beside a code block |
+00~ 0-1 fg=default bg=#262626; 1-21 fg=#00afff bg=#262626 bold; 21-30 fg=default bg=#262626; 30-71 fg=#d0d0d0 bg=#262626; 71-72 fg=default bg=#262626
+01|                                                                        |
+01~ 0-72 fg=default bg=#1c1c1c
+02|  10 │  func greet(name string) string {                                |
+02~ 0-2 fg=default bg=#1c1c1c; 2-7 fg=#8a8a8a bg=#1c1c1c; 7-8 fg=default bg=#303030; 8-12 fg=#00afff bg=#303030 bold; 12-24 fg=#d0d0d0 bg=#303030; 24-30 fg=#00afff bg=#303030 bold; 30-32 fg=#d0d0d0 bg=#303030; 32-38 fg=#00afff bg=#303030 bold; 38-40 fg=#d0d0d0 bg=#303030; 40-70 fg=default bg=#303030; 70-72 fg=default bg=#1c1c1c
+03|  11 │      return "hello " + name                                      |
+03~ 0-2 fg=default bg=#1c1c1c; 2-7 fg=#8a8a8a bg=#1c1c1c; 7-8 fg=default bg=#303030; 8-12 fg=#d0d0d0 bg=#303030; 12-18 fg=#00afff bg=#303030 bold; 18-19 fg=#d0d0d0 bg=#303030; 19-27 fg=#00d787 bg=#303030; 27-34 fg=#d0d0d0 bg=#303030; 34-70 fg=default bg=#303030; 70-72 fg=default bg=#1c1c1c
+04|  12 │  }                                                               |
+04~ 0-2 fg=default bg=#1c1c1c; 2-7 fg=#00afff bg=#1c1c1c bold; 7-8 fg=default bg=#303030; 8-9 fg=#d0d0d0 bg=#303030; 9-70 fg=default bg=#303030; 70-72 fg=default bg=#1c1c1c
+05|  13 │                                                                  |
+05~ 0-2 fg=default bg=#1c1c1c; 2-7 fg=#8a8a8a bg=#1c1c1c; 7-70 fg=default bg=#303030; 70-72 fg=default bg=#1c1c1c
+06|  14 │  // gutter + code block                                          |
+06~ 0-2 fg=default bg=#1c1c1c; 2-7 fg=#8a8a8a bg=#1c1c1c; 7-8 fg=default bg=#303030; 8-30 fg=#d0d0d0 bg=#303030 dim italic; 30-70 fg=default bg=#303030; 70-72 fg=default bg=#1c1c1c
+07|  15 │  fmt.Println(greet("opentui"))                                   |
+07~ 0-2 fg=default bg=#1c1c1c; 2-7 fg=#8a8a8a bg=#1c1c1c; 7-8 fg=default bg=#303030; 8-26 fg=#d0d0d0 bg=#303030; 26-35 fg=#00d787 bg=#303030; 35-37 fg=#d0d0d0 bg=#303030; 37-70 fg=default bg=#303030; 70-72 fg=default bg=#1c1c1c
+08|                                                                        |
+08~ 0-72 fg=default bg=#1c1c1c
+09|                                                                        |
+09~ 0-72 fg=default bg=#1c1c1c
+10|                                                                        |
+10~ 0-72 fg=default bg=#1c1c1c
+11|                                                                        |
+11~ 0-72 fg=default bg=#1c1c1c
+12|                                                                        |
+12~ 0-72 fg=default bg=#1c1c1c
+13|                                                                        |
+13~ 0-72 fg=default bg=#1c1c1c
+14|                                                                        |
+14~ 0-72 fg=default bg=#1c1c1c
+15|                                                                        |
+15~ 0-72 fg=default bg=#1c1c1c
+16|                                                                        |
+16~ 0-72 fg=default bg=#1c1c1c
+17|                                                                        |
+17~ 0-72 fg=default bg=#1c1c1c
+18|                                                                        |
+18~ 0-72 fg=default bg=#1c1c1c
+19|                                                                        |
+19~ 0-72 fg=default bg=#1c1c1c
+20|                                                                        |
+20~ 0-72 fg=default bg=#1c1c1c
+21|                                                                        |
+21~ 0-72 fg=default bg=#1c1c1c
+22|                                                                        |
+22~ 0-72 fg=default bg=#1c1c1c
+23| ctrl+n/p next/prev · 1-9 jump · tab focus · ctrl+q quit                |
+23~ 0-1 fg=default bg=#262626; 1-56 fg=#8a8a8a bg=#262626; 56-72 fg=default bg=#262626

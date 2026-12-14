@@ -58,6 +58,9 @@ func newFixtures() []fixture {
 		virtualListFixture(th),
 		textareaFixture(th),
 		markdownFixture(th),
+		diffFixture(th),
+		tableFixture(th),
+		lineNumbersFixture(th),
 	}
 }
 
@@ -206,6 +209,84 @@ func markdownFixture(th storyTheme) fixture {
 		ID:    "markdown",
 		Title: "Markdown blocks, links, and code",
 		Build: func(storyTheme) *core.Node { return md.Node },
+	}
+}
+
+func diffFixture(th storyTheme) fixture {
+	diff := widgets.NewDiff("fixture.diff", widgets.DiffOptions{
+		Text: "diff --git a/hello.go b/hello.go\n" +
+			"index 1a2b3c4..5d6e7f8 100644\n" +
+			"--- a/hello.go\n" +
+			"+++ b/hello.go\n" +
+			"@@ -1,4 +1,5 @@\n" +
+			" package main\n" +
+			" \n" +
+			"+// added comment\n" +
+			" func main() {\n" +
+			"-    println(\"old\")\n" +
+			"+    println(\"new\")\n" +
+			" }\n",
+		Style:     core.Style{Fg: th.text},
+		AddStyle:  core.Style{Fg: th.green},
+		DelStyle:  core.Style{Fg: th.red},
+		HunkStyle: core.Style{Fg: th.accent, Bold: true},
+		FileStyle: core.Style{Fg: th.text, Bold: true},
+	})
+	diff.Node.Style.Width = core.Percent(100)
+	return fixture{
+		ID:    "diff",
+		Title: "Unified diff coloring and hunks",
+		Build: func(storyTheme) *core.Node { return diff.Node },
+	}
+}
+
+func tableFixture(th storyTheme) fixture {
+	table := widgets.NewTextTable("fixture.table", widgets.TextTableOptions{
+		Headers: []string{"Session", "Turns", "Model", "Notes"},
+		Rows: [][]string{
+			{"welcome", "12", "gpt-5", "short note"},
+			{"layout-engine", "8", "claude", "longer note that wraps inside its column when space is tight"},
+			{"mouse-dispatch", "5", "本地模型", "中文说明与 emoji 🌈"},
+		},
+		Style:       core.Style{Fg: th.text},
+		HeaderStyle: core.Style{Fg: th.accent, Bold: true},
+		Align:       []widgets.TextAlign{widgets.AlignLeft, widgets.AlignRight, widgets.AlignLeft, widgets.AlignLeft},
+	})
+	table.Node.Style.Width = core.Percent(100)
+	return fixture{
+		ID:    "text_table",
+		Title: "TextTable alignment and wrapping",
+		Build: func(storyTheme) *core.Node { return table.Node },
+	}
+}
+
+func lineNumbersFixture(th storyTheme) fixture {
+	row := core.NewNode("fixture.linenumbers")
+	row.Style.Direction = core.Row
+	gutter := widgets.NewLineNumber("fixture.linegutter", widgets.LineNumberOptions{
+		Start:        10,
+		Count:        6,
+		Current:      12,
+		Style:        core.Style{Fg: th.muted},
+		CurrentStyle: core.Style{Fg: th.accent, Bold: true},
+		Separator:    " │ ",
+	})
+	code := widgets.NewCodeBlock("fixture.linecode", widgets.CodeBlockOptions{
+		Code:         "func greet(name string) string {\n    return \"hello \" + name\n}\n\n// gutter + code block\nfmt.Println(greet(\"opentui\"))",
+		Language:     "go",
+		HideLabel:    true,
+		Style:        core.Style{Bg: th.surface, Fg: th.text},
+		KeywordStyle: core.Style{Fg: th.accent, Bold: true},
+		StringStyle:  core.Style{Fg: th.green},
+		Padding:      core.Symmetric(0, 1),
+	})
+	code.Node.Style.FlexGrow = 1
+	row.AddChild(gutter.Node)
+	row.AddChild(code.Node)
+	return fixture{
+		ID:    "line_numbers",
+		Title: "LineNumber gutter beside a code block",
+		Build: func(storyTheme) *core.Node { return row },
 	}
 }
 

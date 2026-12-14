@@ -64,7 +64,7 @@ done
 | `layout/` | flex measure/placement, `SkipLayout`, `Place` |
 | `textutil/` | grapheme width, word/char wrapping, truncation |
 | `opentui/` | tcell loop, render/blit, mouse state machine, focus + focus stack, panel layers, keymap wiring |
-| `widgets/` | Text, Box, Button, Card, ScrollBox, Input, Select, Dialog, VirtualList, Textarea, Markdown, CodeBlock |
+| `widgets/` | Text, Box, Button, Card, ScrollBox, Input, Select, Dialog, VirtualList, Textarea, Markdown, CodeBlock, Diff, TextTable, LineNumber |
 | `route/` | application-level navigation stack (`Home`, `Session`, `Panel`, `Dialog`) |
 | `snapshot/` | SimulationScreen capture, serialization, golden comparison + diff |
 | `keymap/` | command registry shared by keyboard and mouse actions |
@@ -87,6 +87,7 @@ done
 - `Textarea` soft-wraps at cell width (prefers the last space, breaks CJK/wide runes safely) and syncs its explicit height to visual lines when wrapping is enabled; vertical movement and clicks use visual lines. `NoWrap: true` disables wrapping and scrolls horizontally instead. `EnterSubmits` plus `Ctrl+J` is the portable newline path; Shift+Enter only works where the terminal reports it. IME committed text works, but there is no inline pre-edit UI.
 - `App.PushLayer` adds the layer node to `App.Overlay()` and keeps it on top; do not add a layer node to the overlay yourself as well. `Focus: nil` intentionally clears focus so hidden layers cannot receive keys. Layer nodes that remove themselves (for example `Dialog.Close`) are reconciled on the next key/mouse event or render; focus is restored from the layer's saved entry.
 - `Select` inside a dialog is not scrollable yet; long command lists overflow their card.
+- `Diff`, `TextTable`, and `LineNumber` cache layouts/state; after mutating style/rows fields directly call `Invalidate()` (`SetText`/`SetRows`/`SetHeaders` do it for you). `Diff` wraps chars when `Wrap` is true and otherwise truncates with an ellipsis; `TextTable` treats `Gap == 0` as 2 and negative as 0; `LineNumber` height is always `Count`.
 - Do not call `App.Quit` before `Run` without expecting `Ready` to stay closed; tests use timeouts.
 - `App.RenderFrame()` is the synchronous single-frame path used by tests and `snapshot.Capture`; the run loop calls the same `render` internally.
 - Snapshot style lines list only non-default spans and normalize wide-rune continuation cells, so golden text rows may have fewer Go runes than cell columns while still occupying the full width.
