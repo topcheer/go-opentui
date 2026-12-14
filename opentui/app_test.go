@@ -181,3 +181,27 @@ func TestKeymapReceivesAltShortcutsBeforeFocusedWidget(t *testing.T) {
 		t.Fatalf("textarea consumed alt shortcut and got %q", ta.Value())
 	}
 }
+
+func TestAppSizeAndResizeObserver(t *testing.T) {
+	sim := tcell.NewSimulationScreen("UTF-8")
+	if err := sim.Init(); err != nil {
+		t.Fatal(err)
+	}
+	sim.SetSize(40, 6)
+	defer sim.Fini()
+	a := New(Options{Screen: sim})
+	if w, h := a.Size(); w != 40 || h != 6 {
+		t.Fatalf("Size() = %d,%d want 40,6", w, h)
+	}
+	var gotW, gotH int
+	a.OnResize(func(w, h int) { gotW, gotH = w, h })
+	sim.SetSize(77, 20)
+	a.handleScreenEvent(tcell.NewEventResize(77, 20))
+	if gotW != 77 || gotH != 20 {
+		t.Fatalf("resize callback = %d,%d want 77,20", gotW, gotH)
+	}
+	a.RenderFrame()
+	if w, h := a.Size(); w != 77 || h != 20 {
+		t.Fatalf("Size() after resize/render = %d,%d want 77,20", w, h)
+	}
+}

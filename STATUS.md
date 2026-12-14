@@ -149,6 +149,8 @@ Keys in the demo: `Ctrl+P` palette, `Ctrl+N` new session, `Ctrl+L` clear, `Ctrl+
 - `App` supports `MouseMotionAll` / `MouseMotionCell` and runtime `SetMouseCapture(bool)`.
 - Keymap bindings for `tab` / `shift+tab` run before focus traversal, so apps can assign those keys without losing Tab focus cycling when unbound.
 - Alt-modified keymap bindings are dispatched before the focused widget, letting `alt+up`, `alt+e`, etc. act as global shortcuts even when a Textarea is focused; unbound alt chords still reach the widget.
+- `App.Size()` and `App.OnResize(func(w,h int))` expose terminal dimensions and a pre-render resize hook for responsive layouts.
+- `Button` widgets are focusable (`Tab`/`Shift+Tab`), show their hover style when focused, and activate on Enter or Space for keyboard-only dialogs.
 - Double-click is exposed as `ClickCount == 2`, not a separate `MouseDoubleClick` action.
 - Programmatic `App.Focus` can still point at a hidden or inactive-layer node; key and Tab routing ignore it, and `PushLayer` saves/restores focus through `FocusStack`.
 - Background inheritance depends on drawing through `DrawContext.Fill`/`.Text`; direct buffer writes bypass it.

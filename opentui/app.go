@@ -43,17 +43,18 @@ type mouseState struct {
 }
 
 type App struct {
-	opts       Options
-	screen     tcell.Screen
-	root       *core.Node
-	overlay    *core.Node
-	keys       *keymap.Registry
-	focus      *core.Node
-	focusStack *FocusStack
-	layers     []*Layer
-	layerHooks []func(*Layer)
-	buf        *core.Buffer
-	layoutRoot *core.Node
+	opts        Options
+	screen      tcell.Screen
+	root        *core.Node
+	overlay     *core.Node
+	keys        *keymap.Registry
+	focus       *core.Node
+	focusStack  *FocusStack
+	layers      []*Layer
+	layerHooks  []func(*Layer)
+	resizeHooks []func(w, h int)
+	buf         *core.Buffer
+	layoutRoot  *core.Node
 
 	events  chan tcell.Event
 	dirty   chan struct{}
@@ -164,6 +165,31 @@ func (a *App) Ready() <-chan struct{} {
 	return a.ready
 }
 
+// Size reports the current terminal dimensions, or 0,0 before the screen is
+// initialized.
+func (a *App) Size() (int, int) {
+	if a == nil {
+		return 0, 0
+	}
+	if a.buf != nil {
+		return a.buf.W, a.buf.H
+	}
+	if a.screen != nil {
+		return a.screen.Size()
+	}
+	return 0, 0
+}
+
+// OnResize registers a callback invoked from the event loop after a terminal
+// resize event and once the initial screen size is known. Callbacks run
+// before the next render.
+func (a *App) OnResize(fn func(w, h int)) {
+	if a == nil || fn == nil {
+		return
+	}
+	a.resizeHooks = append(a.resizeHooks, fn)
+}
+
 func (a *App) RequestRender() {
 	select {
 	case a.dirty <- struct{}{}:
@@ -200,6 +226,13 @@ func (a *App) Run() error {
 	}
 	if err := a.screen.Init(); err != nil {
 		return err
+	}
+	if len(a.resizeHooks) > 0 {
+		if w, h := a.screen.Size(); w > 0 && h > 0 {
+			for _, fn := range a.resizeHooks {
+				fn(w, h)
+			}
+		}
 	}
 	a.running.Store(true)
 	defer func() {
@@ -292,6 +325,12 @@ func (a *App) handleScreenEvent(ev tcell.Event) bool {
 	case *tcell.EventResize:
 		a.screen.Sync()
 		a.RequestRender()
+		if len(a.resizeHooks) > 0 {
+			w, h := ev.Size()
+			for _, fn := range a.resizeHooks {
+				fn(w, h)
+			}
+		}
 	case *tcell.EventKey:
 		a.handleKey(convertKey(ev, a.pasting))
 		a.RequestRender()
