@@ -66,8 +66,10 @@ done
 | `opentui/` | tcell loop, render/blit, mouse state machine, focus + focus stack, panel layers, keymap wiring |
 | `widgets/` | Text, Box, Button, Card, ScrollBox, Input, Select, Dialog, VirtualList, Textarea, Markdown, CodeBlock |
 | `route/` | application-level navigation stack (`Home`, `Session`, `Panel`, `Dialog`) |
+| `snapshot/` | SimulationScreen capture, serialization, golden comparison + diff |
 | `keymap/` | command registry shared by keyboard and mouse actions |
 | `examples/chat/` | interactive acceptance demo |
+| `examples/storybook/` | component fixtures + golden snapshots |
 | `*_test.go` | unit tests; `opentui/run_test.go` uses tcell's simulation screen |
 
 ## Testing patterns
@@ -75,7 +77,7 @@ done
 - Widget tests are same-package tests (`package widgets`) and may inspect private state.
 - Layout tests build nodes with fixed sizes, call `layout.Compute`, and assert `core.Rect`.
 - App-level tests use `tcell.NewSimulationScreen`, `Options{Screen: sim}`, `<-App.Ready()`, then `sim.InjectMouse` / `App.handleKey`. Do not read the simulation screen before `Ready`.
-- Prefer behavior tests over snapshots until a golden-frame helper exists.
+- Prefer behavior tests for logic. Use golden snapshots for visual/widget-layout changes: `snapshot.Capture` renders on a `tcell.SimulationScreen` and `snapshot.Assert` compares `testdata/<name>.golden` with a line diff. Fixtures live in `examples/storybook/fixtures.go`; regenerate after intentional visual changes with `go test ./examples/storybook -update` and review the golden diff.
 
 ## Known traps
 
@@ -86,6 +88,8 @@ done
 - `App.PushLayer` adds the layer node to `App.Overlay()` and keeps it on top; do not add a layer node to the overlay yourself as well. `Focus: nil` intentionally clears focus so hidden layers cannot receive keys. Layer nodes that remove themselves (for example `Dialog.Close`) are reconciled on the next key/mouse event or render; focus is restored from the layer's saved entry.
 - `Select` inside a dialog is not scrollable yet; long command lists overflow their card.
 - Do not call `App.Quit` before `Run` without expecting `Ready` to stay closed; tests use timeouts.
+- `App.RenderFrame()` is the synchronous single-frame path used by tests and `snapshot.Capture`; the run loop calls the same `render` internally.
+- Snapshot style lines list only non-default spans and normalize wide-rune continuation cells, so golden text rows may have fewer Go runes than cell columns while still occupying the full width.
 - The repo has milestone commits on main; no remote yet. Inspect `git status` before staging; stage only your own files.
 
 ## Definition of done
@@ -95,3 +99,4 @@ done
 - Demo still runs and the top journeys still work: session switch, transcript click, wheel, palette, send, multi-line composer, resize.
 - `STATUS.md` updated with verification results and any new limitation.
 - If a roadmap task is completed, move it to the done table in `STATUS.md` and mark it done in `ROADMAP.md`.
+- Visual widget changes update `examples/storybook/testdata/*.golden` (`go test ./examples/storybook -update`) and include the regenerated goldens in the same commit.

@@ -615,6 +615,13 @@ func sendHover(n *core.Node, action core.MouseAction, x, y int) {
 	n.MarkDirty()
 }
 
+// RenderFrame lays out and draws one frame synchronously to the configured
+// screen. Run uses the same path in its event loop; tests and snapshot helpers
+// call it directly to render a deterministic frame.
+func (a *App) RenderFrame() {
+	a.render()
+}
+
 func (a *App) render() {
 	a.reconcileLayers()
 	w, h := a.screen.Size()

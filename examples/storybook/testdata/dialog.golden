@@ -1,0 +1,49 @@
+go-opentui snapshot 72x24
+00| go-opentui storybook                                   3 · Dialog card |
+00~ 0-1 fg=default bg=#262626; 1-21 fg=#00afff bg=#262626 bold; 21-56 fg=default bg=#262626; 56-71 fg=#d0d0d0 bg=#262626; 71-72 fg=default bg=#262626
+01|                                                                        |
+01~ 0-72 fg=default bg=#1c1c1c
+02|                                                                        |
+02~ 0-72 fg=default bg=#1c1c1c
+03|                                                                        |
+03~ 0-72 fg=default bg=#1c1c1c
+04|                                                                        |
+04~ 0-72 fg=default bg=#1c1c1c
+05|                                                                        |
+05~ 0-72 fg=default bg=#1c1c1c
+06|                                                                        |
+06~ 0-72 fg=default bg=#1c1c1c
+07|                                                                        |
+07~ 0-72 fg=default bg=#1c1c1c
+08|           ╭────────────────────────────────────────────────╮           |
+08~ 0-11 fg=default bg=#1c1c1c; 11-61 fg=#00afff bg=#303030; 61-72 fg=default bg=#1c1c1c
+09|           │Confirm action                                 ✕│           |
+09~ 0-11 fg=default bg=#1c1c1c; 11-12 fg=#00afff bg=#303030; 12-26 fg=#d0d0d0 bg=#303030 bold; 26-59 fg=default bg=#303030; 59-60 fg=#d0d0d0 bg=#303030; 60-61 fg=#00afff bg=#303030; 61-72 fg=default bg=#1c1c1c
+10|           │This dialog is a retained tree centered in the  │           |
+10~ 0-11 fg=default bg=#1c1c1c; 11-12 fg=#00afff bg=#303030; 12-58 fg=#d0d0d0 bg=#303030; 58-60 fg=default bg=#303030; 60-61 fg=#00afff bg=#303030; 61-72 fg=default bg=#1c1c1c
+11|           │story body. It uses the same widget as the chat │           |
+11~ 0-11 fg=default bg=#1c1c1c; 11-12 fg=#00afff bg=#303030; 12-59 fg=#d0d0d0 bg=#303030; 59-60 fg=default bg=#303030; 60-61 fg=#00afff bg=#303030; 61-72 fg=default bg=#1c1c1c
+12|           │demo.                                           │           |
+12~ 0-11 fg=default bg=#1c1c1c; 11-12 fg=#00afff bg=#303030; 12-17 fg=#d0d0d0 bg=#303030; 17-60 fg=default bg=#303030; 60-61 fg=#00afff bg=#303030; 61-72 fg=default bg=#1c1c1c
+13|           │                                                │           |
+13~ 0-11 fg=default bg=#1c1c1c; 11-12 fg=#00afff bg=#303030; 12-60 fg=default bg=#303030; 60-61 fg=#00afff bg=#303030; 61-72 fg=default bg=#1c1c1c
+14|           │esc close · click outside                       │           |
+14~ 0-11 fg=default bg=#1c1c1c; 11-12 fg=#00afff bg=#303030; 12-37 fg=#8a8a8a bg=#303030; 37-60 fg=default bg=#303030; 60-61 fg=#00afff bg=#303030; 61-72 fg=default bg=#1c1c1c
+15|           ╰────────────────────────────────────────────────╯           |
+15~ 0-11 fg=default bg=#1c1c1c; 11-61 fg=#00afff bg=#303030; 61-72 fg=default bg=#1c1c1c
+16|                                                                        |
+16~ 0-72 fg=default bg=#1c1c1c
+17|                                                                        |
+17~ 0-72 fg=default bg=#1c1c1c
+18|                                                                        |
+18~ 0-72 fg=default bg=#1c1c1c
+19|                                                                        |
+19~ 0-72 fg=default bg=#1c1c1c
+20|                                                                        |
+20~ 0-72 fg=default bg=#1c1c1c
+21|                                                                        |
+21~ 0-72 fg=default bg=#1c1c1c
+22|                                                                        |
+22~ 0-72 fg=default bg=#1c1c1c
+23|                                                                        |
+23~ 0-72 fg=default bg=#1c1c1c

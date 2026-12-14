@@ -12,7 +12,7 @@ Git: initialized; milestone commits on `main` (no remote yet).
 - Feasibility is validated: a retained renderable tree on tcell reproduces the opencode/OpenTUI interaction model (per-node hit testing, hover, clicks, wheel, dialogs, shared keyboard/mouse commands).
 - The library MVP and an interactive demo exist and pass the test suite.
 - Phase 1 is in progress: `VirtualList`, `Textarea`, `Markdown` + `CodeBlock`, cell-level selection/copy, and the focus/panel/route stacks are implemented and wired into the demo.
-- Next blockers for ggcode parity: IME composition polish and golden-frame/storybook tooling. See `ROADMAP.md`.
+- Next blockers for ggcode parity: IME composition polish and the remaining Phase 1 widgets (Diff/TextTable/LineNumber). See `ROADMAP.md`.
 
 ## Verification (current tree)
 
@@ -100,6 +100,11 @@ Keys in the demo: `Ctrl+P` palette, `Ctrl+N` new session, `Ctrl+L` clear, `Ctrl+
 - The transcript now uses `VirtualList`; `messageHeight` mirrors the card's text wrapping so only visible rows are built.
 - The composer now uses `Textarea` and grows up to 5 lines.
 
+### Snapshot and storybook (`snapshot/`, `examples/storybook/`)
+
+- `snapshot.Capture` renders a tree on a `tcell.SimulationScreen` (via `App.RenderFrame`) and returns a deterministic golden format: a size header, text rows with row prefixes, and compact non-default style spans (`fg`/`bg`/attributes) that skip wide-rune continuation cells. `snapshot.Assert` compares against `testdata/<name>.golden` and supports `-update`; `snapshot.Diff` prints a readable line diff.
+- `examples/storybook` is an interactive fixture browser (`ctrl+n/ctrl+p` next/prev, `1-6` jump, `tab` focus, `ctrl+q` quit) with six fixtures: text, select, dialog, virtual list, textarea (soft-wrap CJK), and markdown. `go test ./examples/storybook -update` regenerates `examples/storybook/testdata/*.golden`.
+
 ### Tests
 
 - `core`: hit testing/z-order, bubbling, dirty propagation, hidden-node key isolation, buffer wide runes/clipping/links/resize, selection extraction (reverse ranges, trailing trim, CJK/emoji) and highlight toggling.
@@ -109,6 +114,8 @@ Keys in the demo: `Ctrl+P` palette, `Ctrl+N` new session, `Ctrl+L` clear, `Ctrl+
 - `widgets`: input editing, select hover/click/disabled, scrollbox offsets/sticky/clamp, virtual list visible ranges/sticky/reload/incremental append/width cache/ItemChanged/10k scroll bounds, textarea editing/submit/vertical movement/height clamp/soft wrap CJK/word wrap/click mapping/NoWrap horizontal scroll, markdown block/inline parsing/CJK wrapping/links/height parity, codeblock label/numbers/wrapping/highlight/truncate.
 - `opentui`: render text, mouse click+hover, drag selection copy + click suppression, scrollbar drag non-selection, keyboard selection + Ctrl+Shift+C, mouse motion flags, key routing/focus/keymap, markdown link click through the app with buffer link metadata, focus stack push/pop, nested dialogs/Esc unwind/focus restoration, hidden-layer key isolation, modal layer hit testing/backdrop dismiss, full run loop with a simulation screen.
 - `route`: stack push/pop/replace/top/len/all-copy/clear.
+- `snapshot`: serialization of styles/wide runes, tree capture, line diff.
+- `examples/storybook`: six golden fixtures compared against `testdata/*.golden` (no flakiness across runs).
 
 ## Known gaps
 
@@ -131,12 +138,12 @@ Keys in the demo: `Ctrl+P` palette, `Ctrl+N` new session, `Ctrl+L` clear, `Ctrl+
 - `Select` is not scrollable inside dialogs; many commands will overflow.
 - Selection coordinates are screen cells; scrolling the underlying content does not move an existing selection. A new press clears it.
 - `Textarea.SetValue` does not call `OnChange`.
-- `App` has one mouse mode (`MouseMotionEvents`) when mouse is enabled; no `cell-motion` option or runtime toggle.
+- `App` supports `MouseMotionAll` / `MouseMotionCell` and runtime `SetMouseCapture(bool)`.
 - Double-click is exposed as `ClickCount == 2`, not a separate `MouseDoubleClick` action.
-- Focus is not scoped to the active overlay layer; callers must not focus hidden nodes.
+- Programmatic `App.Focus` can still point at a hidden or inactive-layer node; key and Tab routing ignore it, and `PushLayer` saves/restores focus through `FocusStack`.
 - Background inheritance depends on drawing through `DrawContext.Fill`/`.Text`; direct buffer writes bypass it.
-- No golden-frame/storybook harness yet; tests are behavioral.
-- `Dialog.Close` is idempotent, but `OnClose` runs after removal and is the only focus-restoration hook.
+- Golden snapshots cover six component fixtures at a single 72x24 size; there is no multi-size/theme matrix or semantic diff beyond line-level text/style comparison.
+- `Dialog.Close` is idempotent; `DialogOptions.OnClose` runs after removal for application cleanup, while focus restoration is handled by the layer's saved `FocusStack` entry on the next event/render.
 
 ## Repository state / handoff notes
 
@@ -146,7 +153,6 @@ Keys in the demo: `Ctrl+P` palette, `Ctrl+N` new session, `Ctrl+L` clear, `Ctrl+
 
 ## Immediate next actions
 
-1. Add golden frames + storybook (`P1-6`).
-2. Add Diff/TextTable/LineNumber widgets (`P1-7`), then start the ggcode `internal/tui2` shell spike (`P2-1`).
+1. Add Diff/TextTable/LineNumber widgets (`P1-7`), then start the ggcode `internal/tui2` shell spike (`P2-1`).
 
 Detailed task scopes, acceptance criteria and ordering are in `ROADMAP.md`.

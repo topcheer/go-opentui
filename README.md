@@ -50,6 +50,7 @@ This repository is an MVP / foundation, not a finished OpenTUI port. What works 
 | Markdown / code rendering | done |
 | Diff / table / standalone line numbers | planned |
 | Text selection / copy | done |
+| Golden snapshots + storybook | done |
 | IME composition polish | planned |
 | Images (sixel/kitty graphics) | planned |
 | Full Yoga parity | planned |
@@ -118,9 +119,12 @@ Not yet: flex wrap, aspect ratio, display none, nested percentage edge cases, ba
 ```bash
 go test ./...
 go vet ./...
+
+go run ./examples/storybook             # interactive component fixture browser
+go test ./examples/storybook -update    # regenerate golden snapshots after intentional visual changes
 ```
 
-Widget/layout/render tests cover flex placement, clipping, wide runes, input/textarea editing, select hover/click, scroll offsets, virtual-list visible ranges and app-level hit-testing. `tcell`'s simulation screen is used for render, mouse and run-loop tests. The full check is `go test -race ./...` plus `go vet ./...`.
+Widget/layout/render tests cover flex placement, clipping, wide runes, input/textarea editing, select hover/click, scroll offsets, virtual-list visible ranges and app-level hit-testing. `tcell`'s simulation screen is used for render, mouse and run-loop tests. `snapshot/` adds golden-frame tests: `examples/storybook` renders six fixtures on a simulation screen and compares serialized text/styles against `testdata/*.golden`, printing a readable line diff on mismatch. The full check is `go test -race ./...` plus `go vet ./...`.
 
 ## Relationship to OpenTUI
 

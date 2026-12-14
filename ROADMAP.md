@@ -122,7 +122,7 @@ Likely files: `opentui/app.go`, `widgets/dialog.go`, new `route/` package, demo.
 
 Status: done. `opentui/layers.go` adds `FocusStack` plus a modal/PassThrough `Layer` stack (`PushLayer`, `PopLayer`, `CloseTopLayer`, `TopLayer`, `Layers`) with z-order, outside-click dismissal for partial modals, top-layer key/Tab scoping, and automatic reconciliation when a dialog removes its own root. `Dialog` now participates by pushing its root with `Close: dlg.Close`; the demo no longer stores/restores focus manually and supports opening the palette over a message dialog. `route/route.go` adds a zero-value `route.Stack` (`Home`, `Session`, `Panel`, `Dialog`) used by the demo to track navigation. Tests cover `FocusStack` push/pop/skip-hidden, nested dialogs + Esc unwind + focus restoration, hidden-layer key isolation (including global keymap while modal), Tab scoping, and modal hit testing/backdrop dismissal.
 
-### P1-6 Golden frames and storybook (medium)
+### P1-6 Golden frames and storybook (done)
 
 Goal: catch visual regressions while porting many panels.
 
@@ -136,6 +136,8 @@ Acceptance:
 
 - At least 5 golden fixtures; failures show a readable diff.
 - No flakiness in CI.
+
+Status: done. `snapshot/` captures a tree via `App.RenderFrame` on a `tcell.SimulationScreen` (`Capture`), serializes text rows plus compact non-default style spans with wide-rune continuation handling (`Serialize`), compares `testdata/<name>.golden` (`Assert`), and reports a line-level LCS diff (`Diff`). `examples/storybook` provides six fixtures — text, select, dialog, virtual list, textarea, markdown — with six golden files at 72x24; it also runs interactively (`go run ./examples/storybook`, `ctrl+n/p`, `1-6`, `tab`, `ctrl+q`). Regenerate goldens with `go test ./examples/storybook -update`.
 
 ### P1-7 Diff, code, table, line numbers (medium)
 
