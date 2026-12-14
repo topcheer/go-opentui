@@ -52,6 +52,7 @@ type App struct {
 	focusStack *FocusStack
 	layers     []*Layer
 	buf        *core.Buffer
+	layoutRoot *core.Node
 
 	events  chan tcell.Event
 	dirty   chan struct{}
@@ -685,16 +686,22 @@ func (a *App) render() {
 	if w <= 0 || h <= 0 {
 		return
 	}
-	if a.buf == nil || a.buf.W != w || a.buf.H != h {
+	sizeChanged := a.buf == nil || a.buf.W != w || a.buf.H != h
+	if sizeChanged {
 		a.buf = core.NewBuffer(w, h)
 	} else {
 		a.buf.Clear()
 	}
-	layout.Compute(a.root, w, h)
+	if sizeChanged || a.root != a.layoutRoot || a.root.DirtyFlag {
+		layout.Compute(a.root, w, h)
+		a.layoutRoot = a.root
+	}
 	ctx := core.DrawContext{Buf: a.buf, Clip: core.Rect{X: 0, Y: 0, W: w, H: h}}
 	a.root.Draw(&ctx)
 	if a.overlayActive() {
-		layout.Compute(a.overlay, w, h)
+		if sizeChanged || a.overlay.DirtyFlag {
+			layout.Compute(a.overlay, w, h)
+		}
 		a.overlay.Draw(&ctx)
 	}
 	if a.sel.active {
