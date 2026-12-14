@@ -51,6 +51,15 @@ type Node struct {
 	DirtyFlag    bool
 	Data         any
 
+	// AllowSelection lets a left-button drag that starts on this node (or a
+	// descendant) begin a text selection even when the node consumes the
+	// MouseDown event (Input, Textarea, Dialog content).
+	AllowSelection bool
+	// BlockSelection applies to this node itself (not descendants): a
+	// left-button press hitting it directly is ignored for text selection, as
+	// with scrollbar drag targets.
+	BlockSelection bool
+
 	DrawFunc     func(n *Node, ctx *DrawContext)
 	EventFunc    func(n *Node, ev *Event) bool
 	KeyFunc      func(n *Node, ev *KeyEvent) bool
@@ -132,6 +141,17 @@ func (n *Node) ClearDirty() {
 	for _, c := range n.ChildNodes {
 		c.ClearDirty()
 	}
+}
+
+// AllowsSelection reports whether n or an ancestor opted into text selection
+// via AllowSelection.
+func (n *Node) AllowsSelection() bool {
+	for cur := n; cur != nil; cur = cur.ParentNode {
+		if cur.AllowSelection {
+			return true
+		}
+	}
+	return false
 }
 
 func (n *Node) HitTest(x, y int) *Node {

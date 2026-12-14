@@ -57,6 +57,7 @@ func NewDialog(opts DialogOptions) *Dialog {
 	d.Card.Style.MaxHeight = core.Percent(100)
 	d.Card.Style.Direction = core.Column
 	d.Card.EventFunc = consumeMouse
+	d.Card.AllowSelection = true
 
 	d.Header = core.NewNode(opts.ID + ".header")
 	d.Header.Style.Direction = core.Row

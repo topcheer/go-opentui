@@ -85,6 +85,7 @@ func NewTextarea(id string, opts TextareaOptions) *Textarea {
 	t.Node.MeasureFunc = t.measure
 	t.Node.DrawFunc = t.draw
 	t.Node.EventFunc = t.event
+	t.Node.AllowSelection = true
 	t.Node.KeyFunc = t.key
 	t.Node.CursorFunc = t.cursorPos
 	t.syncHeight()

@@ -602,8 +602,13 @@ func (a *App) handleMouse(ev *tcell.EventMouse) {
 			Buttons: mask,
 			Mods:    mods,
 		})
-		if button == core.ButtonLeft && !consumed {
-			a.sel.candidate = true
+		if button == core.ButtonLeft {
+			switch {
+			case target != nil && target.BlockSelection:
+				a.sel.candidate = false
+			case !consumed || (target != nil && target.AllowsSelection()):
+				a.sel.candidate = true
+			}
 		}
 		return
 	}

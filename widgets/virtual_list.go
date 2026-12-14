@@ -89,6 +89,7 @@ func NewVirtualList(id string, opts VirtualListOptions) *VirtualList {
 	}
 	l.Node.DrawFunc = l.draw
 	l.Node.EventFunc = l.event
+	l.Node.BlockSelection = true
 	l.Node.OnLayoutFunc = l.layout
 	return l
 }

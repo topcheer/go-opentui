@@ -55,6 +55,7 @@ func NewScrollBox(id string, opts ScrollBoxOptions) *ScrollBox {
 	s.Node.AddChild(s.Content)
 	s.Node.DrawFunc = s.draw
 	s.Node.EventFunc = s.event
+	s.Node.BlockSelection = true
 	s.Node.OnLayoutFunc = s.layout
 	return s
 }

@@ -64,6 +64,27 @@ func TestDirtyPropagation(t *testing.T) {
 	}
 }
 
+func TestSelectionOptInFlags(t *testing.T) {
+	root := NewNode("root")
+	child := NewNode("child")
+	grand := NewNode("grand")
+	root.AddChild(child)
+	child.AddChild(grand)
+	if root.AllowsSelection() || grand.AllowsSelection() {
+		t.Fatal("selection should be opt-in by default")
+	}
+	child.AllowSelection = true
+	if !child.AllowsSelection() || !grand.AllowsSelection() {
+		t.Fatal("descendant should inherit AllowSelection")
+	}
+	if root.AllowsSelection() {
+		t.Fatal("ancestor must not inherit descendant AllowSelection")
+	}
+	if grand.BlockSelection {
+		t.Fatal("BlockSelection should not inherit")
+	}
+}
+
 func TestHiddenNodeDoesNotHandleKeys(t *testing.T) {
 	root := NewNode("root")
 	child := NewNode("child")

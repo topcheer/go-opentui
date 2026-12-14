@@ -49,6 +49,7 @@ func NewInput(id string, opts InputOptions) *Input {
 	in.Node.MeasureFunc = in.measure
 	in.Node.DrawFunc = in.draw
 	in.Node.EventFunc = in.event
+	in.Node.AllowSelection = true
 	in.Node.KeyFunc = in.key
 	in.Node.CursorFunc = in.cursorPos
 	return in

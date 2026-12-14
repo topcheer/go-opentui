@@ -146,6 +146,60 @@ func TestKeyboardSelectionAndCopyShortcut(t *testing.T) {
 	}
 }
 
+func dragCells(a *App, x1, y1, x2, y2 int) {
+	a.handleMouse(tcell.NewEventMouse(x1, y1, tcell.Button1, 0))
+	a.handleMouse(tcell.NewEventMouse(x2, y2, tcell.Button1, 0))
+	a.handleMouse(tcell.NewEventMouse(x2, y2, tcell.ButtonNone, 0))
+}
+
+func TestDragSelectsInsideInputAndTextarea(t *testing.T) {
+	sim := newSim(t, 30, 10)
+	a := New(Options{Screen: sim, Mouse: true})
+	in := widgets.NewInput("in", widgets.InputOptions{Value: "abcdef"})
+	in.Node.Style.Width = core.Px(10)
+	a.root.AddChild(in.Node)
+	a.render()
+	dragCells(a, 1, 0, 3, 0)
+	if !a.SelectionActive() || a.SelectionText() != "bcd" {
+		t.Fatalf("input selection active=%v text=%q", a.SelectionActive(), a.SelectionText())
+	}
+	if got := string(sim.GetClipboardData()); got != "bcd" {
+		t.Fatalf("input clipboard %q", got)
+	}
+
+	a.ClearSelection()
+	ta := widgets.NewTextarea("ta", widgets.TextareaOptions{Value: "line1\nline2"})
+	ta.Node.Style.Width = core.Px(10)
+	a.root.AddChild(ta.Node)
+	a.render()
+	y := ta.Node.Bounds.Y
+	dragCells(a, 0, y, 3, y)
+	if !a.SelectionActive() || a.SelectionText() != "line" {
+		t.Fatalf("textarea selection active=%v text=%q", a.SelectionActive(), a.SelectionText())
+	}
+}
+
+func TestDragSelectsInsideDialogContent(t *testing.T) {
+	sim := newSim(t, 40, 14)
+	a := New(Options{Screen: sim, Mouse: true})
+	dlg := widgets.NewDialog(widgets.DialogOptions{ID: "detail", Title: "Detail"})
+	body := widgets.NewText("body", widgets.TextOptions{Text: "dialog body text", Wrap: textutil.NoWrap})
+	dlg.Body.AddChild(body.Node)
+	a.PushLayer(dlg.Root, LayerOptions{})
+	a.render()
+	b := body.Node.Bounds
+	if b.Empty() {
+		t.Fatal("dialog body has empty bounds")
+	}
+	dragCells(a, b.X, b.Y, b.X+4, b.Y)
+	if !a.SelectionActive() || a.SelectionText() != "dialo" {
+		t.Fatalf("dialog selection active=%v text=%q", a.SelectionActive(), a.SelectionText())
+	}
+	if got := string(sim.GetClipboardData()); got != "dialo" {
+		t.Fatalf("dialog clipboard %q", got)
+	}
+}
+
 func TestMouseMotionFlags(t *testing.T) {
 	all := New(Options{MouseMotion: MouseMotionAll})
 	if fl := all.mouseFlags(); len(fl) != 1 || fl[0] != tcell.MouseMotionEvents {
