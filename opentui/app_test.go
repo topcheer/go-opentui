@@ -1,0 +1,100 @@
+package opentui
+
+import (
+	"testing"
+
+	"github.com/gdamore/tcell/v2"
+	"github.com/topcheer/go-opentui/core"
+	"github.com/topcheer/go-opentui/widgets"
+)
+
+func simLine(sim tcell.SimulationScreen, y int) string {
+	cells, w, _ := sim.GetContents()
+	out := make([]rune, 0, w)
+	for x := 0; x < w; x++ {
+		cell := cells[y*w+x]
+		if len(cell.Bytes) == 0 {
+			out = append(out, ' ')
+			continue
+		}
+		for _, r := range string(cell.Bytes) {
+			out = append(out, r)
+		}
+	}
+	return string(out)
+}
+
+func TestRenderText(t *testing.T) {
+	sim := tcell.NewSimulationScreen("UTF-8")
+	if err := sim.Init(); err != nil {
+		t.Fatal(err)
+	}
+	sim.SetSize(40, 6)
+	defer sim.Fini()
+
+	a := New(Options{Screen: sim})
+	label := widgets.NewText("label", widgets.TextOptions{Text: "hello retained tree"})
+	a.root.AddChild(label.Node)
+	a.render()
+	if got := simLine(sim, 0); got[:20] != "hello retained tree " {
+		t.Fatalf("got %q", got)
+	}
+}
+
+func TestMouseClickAndHover(t *testing.T) {
+	sim := tcell.NewSimulationScreen("UTF-8")
+	if err := sim.Init(); err != nil {
+		t.Fatal(err)
+	}
+	sim.SetSize(40, 6)
+	defer sim.Fini()
+
+	a := New(Options{Screen: sim})
+	clicks := 0
+	card := widgets.NewCard("card", widgets.CardOptions{
+		Style:   core.Style{Bg: core.Palette(236)},
+		Hover:   core.Style{Bg: core.Palette(238)},
+		OnClick: func() { clicks++ },
+	})
+	card.Node.Style.Height = core.Px(2)
+	a.root.AddChild(card.Node)
+	a.render()
+
+	a.handleMouse(tcell.NewEventMouse(2, 1, tcell.ButtonNone, 0))
+	if !card.Node.Hovered {
+		t.Fatal("expected hover")
+	}
+	a.handleMouse(tcell.NewEventMouse(2, 1, tcell.Button1, 0))
+	a.handleMouse(tcell.NewEventMouse(2, 1, tcell.ButtonNone, 0))
+	if clicks != 1 {
+		t.Fatalf("clicks %d", clicks)
+	}
+}
+
+func TestKeyRoutingToFocusAndKeymap(t *testing.T) {
+	sim := tcell.NewSimulationScreen("UTF-8")
+	if err := sim.Init(); err != nil {
+		t.Fatal(err)
+	}
+	sim.SetSize(40, 6)
+	defer sim.Fini()
+
+	a := New(Options{Screen: sim})
+	in := widgets.NewInput("input", widgets.InputOptions{})
+	in.Node.SetBounds(core.Rect{X: 0, Y: 0, W: 20, H: 1})
+	a.root.AddChild(in.Node)
+	a.render()
+	a.Focus(in.Node)
+	a.handleKey(core.KeyEvent{Key: core.KeyRune, Rune: 'h'})
+	a.handleKey(core.KeyEvent{Key: core.KeyRune, Rune: 'i'})
+	if in.Value() != "hi" {
+		t.Fatalf("got %q", in.Value())
+	}
+	hit := false
+	a.keys.Bind("ctrl+p", "test")
+	a.keys.On("test", func() { hit = true })
+	a.handleKey(core.KeyEvent{Key: core.KeyRune, Rune: 'p', Mods: core.ModCtrl})
+	if !hit {
+		t.Fatal("expected keymap dispatch")
+	}
+}

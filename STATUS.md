@@ -1,0 +1,143 @@
+# Status
+
+Snapshot: 2026-12-14
+Repository: `/Volumes/new/ggai/go-opentui`
+Module: `github.com/topcheer/go-opentui`
+Go directive: `1.24.0` (toolchain used: Go 1.27.4)
+Backend: `github.com/gdamore/tcell/v2 v2.13.10`
+Git: initialized, **no commits yet**; all files are untracked.
+
+## TL;DR
+
+- Feasibility is validated: a retained renderable tree on tcell reproduces the opencode/OpenTUI interaction model (per-node hit testing, hover, clicks, wheel, dialogs, shared keyboard/mouse commands).
+- The library MVP and an interactive demo exist and pass the test suite.
+- Phase 1 has started: `VirtualList` and `Textarea` are implemented and wired into the demo.
+- Next blockers for ggcode parity: Markdown/code/diff rendering, text selection/copy, and routing/focus-stack abstractions. See `ROADMAP.md`.
+
+## Verification (current tree)
+
+Commands and observed results:
+
+```text
+gofmt -l .                          -> empty
+go vet ./...                        -> pass
+go test ./...                       -> pass (core, layout, keymap, opentui, textutil, widgets)
+go test -race ./...                 -> pass
+go build ./...                      -> pass
+CGO_ENABLED=0 cross-build           -> pass for linux/windows/darwin on amd64+arm64
+```
+
+Interactive smoke test (tmux, 100x30 and 70x22):
+
+- session switch works
+- command palette opens, filters, activates
+- message detail dialog opens and closes with Esc/backdrop
+- `Ctrl+J` inserts a newline and the composer grows
+- `Enter` sends and the virtual list appends + sticks to bottom
+- terminal resize re-flows the layout
+- quit is clean, no panic
+
+Run it:
+
+```bash
+cd /Volumes/new/ggai/go-opentui
+go run ./examples/chat
+```
+
+Keys in the demo: `Ctrl+P` palette, `Ctrl+N` new session, `Ctrl+L` clear, `Ctrl+Q`/`Ctrl+C` quit, `Tab` focus, `Enter` send, `Ctrl+J` newline. Mouse: click/hover/wheel/drag scrollbar. `-mouse=false` disables capture for native text selection.
+
+## Implemented
+
+### Core (`core/`)
+
+- `Node`: retained tree, parent/child, visibility, z-order, clipping, focusable flag, `SkipLayout`, event/key/draw/measure/cursor hooks, dirty propagation.
+- `DrawContext`: clip + inherited background; `Fill` updates the background context so children and default-background text keep the card color.
+- `Buffer`: cell grid, wide rune + continuation cells, clipping, text draw, hyperlink metadata, line snapshots.
+- Geometry/insets/colors/styles, layout style dimensions/enums, key events, mouse events, dirty invalidation.
+
+### Layout (`layout/`)
+
+- Flex subset: row/column, justify start/end/center/space-between/around/evenly, align auto/start/end/center/stretch, gap, padding, margin, width/height auto/points/percent, min/max, flex grow/shrink/basis, absolute positioning.
+- `Compute(root,w,h)` and `Place(node,rect)`.
+- `SkipLayout` children are excluded from flow and absolute placement; widgets such as `VirtualList` position them manually.
+
+### Runtime (`opentui/`)
+
+- tcell init, alt screen, resize, paste, focus, mouse motion, truecolor, hyperlinks.
+- Dirty-driven render loop; initial render; `App.Ready()` for tests.
+- Rendering: layout → draw buffer → blit → cursor → `tcell.Show()`.
+- Mouse state machine: down/up/click, double-click count, hover enter/leave along old/new paths, wheel, drag button state, scrollbar drag support via widgets.
+- Focus/Tab traversal, cursor placement, overlay layer, per-application keymap.
+- `App.Post` for UI-thread mutations; `RequestRender` coalescing.
+
+### Widgets (`widgets/`)
+
+- `Text`: wrap none/word/char, CJK/emoji widths, truncation, alignment, links.
+- `Box`: background and rounded border.
+- `Button`: label, hover style, click.
+- `Card`: hover/click container.
+- `ScrollBox`: wheel, draggable scrollbar, sticky bottom, translated content, clipping.
+- `Input`: single-line editor, cursor, horizontal scroll, paste, Ctrl+A/E/U/K/W, submit/cancel.
+- `Select`: keyboard + mouse, hover selects, disabled items, descriptions.
+- `Dialog`: full-screen backdrop, centered card, close button, Esc/backdrop close, footer/header/body.
+- `VirtualList`: variable-height items, only visible rows built, sticky bottom, wheel, draggable scrollbar, `ScrollToIndex`, `Reload` for content replacement.
+- `Textarea`: multi-line editor, min/max visible lines, horizontal scroll, Enter policy (`EnterSubmits`), `Ctrl+J` newline, submit/cancel, dynamic height.
+
+### Demo (`examples/chat/`)
+
+- Header with clickable tabs, session sidebar, virtualized transcript with clickable messages, message detail dialog, command palette, multi-line composer, status bar with clickable command hints, resize handling.
+- The transcript now uses `VirtualList`; `messageHeight` mirrors the card's text wrapping so only visible rows are built.
+- The composer now uses `Textarea` and grows up to 5 lines.
+
+### Tests
+
+- `core`: hit testing/z-order, bubbling, dirty propagation, buffer wide runes/clipping/links/resize.
+- `layout`: row/column, grow, justify/align, percent/min/max, absolute, margin, space-between.
+- `textutil`: widths, word/char wrapping, truncation.
+- `keymap`: binding/dispatch and key string normalization.
+- `widgets`: input editing, select hover/click/disabled, scrollbox offsets/sticky/clamp, virtual list visible ranges/sticky/reload, textarea editing/submit/vertical movement/height clamp.
+- `opentui`: render text, mouse click+hover, key routing/focus/keymap, full run loop with a simulation screen.
+
+## Known gaps
+
+### Priority 1 — blocks ggcode shell parity
+
+1. **Rich text rendering is missing.** Assistant messages are plain text. No Markdown, fenced code blocks, diff viewer, line numbers, or tables.
+2. **Text selection/copy is missing.** Mouse capture is all-motion; there is no drag selection, no copy-on-select, no keyboard selection. Workaround: run the demo with `-mouse=false`.
+3. **No router/panel/focus stack.** Navigation lives in demo application state; dialogs restore focus manually through `OnClose`; panels are not a library abstraction.
+4. **VirtualList append is O(n).** Every count/width change recomputes all row heights in `recompute`; acceptable for the demo, not for very long sessions. Heights are also computed eagerly, even if only a few rows are visible.
+5. **Textarea has no soft wrap.** Long lines scroll horizontally; vertical movement is logical-line based. Shift+Enter is terminal-dependent; `Ctrl+J` is the portable newline (documented in the placeholder).
+6. **No IME composition UI.** Committed text works, but an inline pre-edit/composition view is not implemented.
+7. **Layout runs on every render.** There is no dirty-subtree layout cache or viewport culling above VirtualList.
+8. **Dialog content can clip.** Cards are clamped to the screen (`MaxWidth/MaxHeight = 100%`), but only widgets such as `ScrollBox` scroll; a tall non-scrolling body will be cut.
+9. **No media.** No Kitty/Sixel image integration, video, audio, frame buffer, or 3D. tcell can lock a region for sixel but encoding/transport is not implemented.
+10. **No stable API/version tag.** Everything is pre-1.0 and may move.
+
+### Priority 2 — paper cuts / follow-ups
+
+- `VirtualList.OnLayout` adds/removes children, which marks dirty and can cause one extra frame per scroll/count change.
+- The demo's `messageHeight` duplicates the text-wrap calculation used by `Text`; these must stay in sync or rows clip/gap.
+- `Select` is not scrollable inside dialogs; many commands will overflow.
+- `Textarea.SetValue` does not call `OnChange`.
+- `App` has one mouse mode (`MouseMotionEvents`) when mouse is enabled; no `cell-motion` option or runtime toggle.
+- Double-click is exposed as `ClickCount == 2`, not a separate `MouseDoubleClick` action.
+- Focus is not scoped to the active overlay layer; callers must not focus hidden nodes.
+- Background inheritance depends on drawing through `DrawContext.Fill`/`.Text`; direct buffer writes bypass it.
+- No golden-frame/storybook harness yet; tests are behavioral.
+- `Dialog.Close` is idempotent, but `OnClose` runs after removal and is the only focus-restoration hook.
+
+## Repository state / handoff notes
+
+- `git init` has been run but there are **no commits** and no remote. The next owner should inspect `git status`, decide the first commit, and set the remote/module path if it differs (`github.com/topcheer/go-opentui` is an assumption).
+- The repo was created beside `ggcode`: `/Volumes/new/ggai/go-opentui`. No changes have been made to the ggcode repository.
+- tcell is the only third-party runtime dependency (plus `rivo/uniseg` for widths). Keep it CGO-free.
+
+## Immediate next actions
+
+1. Implement `widgets.Markdown` + `widgets.CodeBlock` and use them for assistant messages (`ROADMAP.md` P1-1).
+2. Implement buffer-level text selection + OSC52 copy (`P1-2`).
+3. Optimize `VirtualList` append/height caching (`P1-3`) before porting real session histories.
+4. Add router/panel stack + focus stack (`P1-5`).
+5. Start the ggcode `internal/tui2` shell spike (`P2-1`) after Markdown and selection land.
+
+Detailed task scopes, acceptance criteria and ordering are in `ROADMAP.md`.

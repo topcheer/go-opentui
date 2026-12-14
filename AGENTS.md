@@ -1,0 +1,93 @@
+# Agent guide
+
+This repository is a pure-Go retained-mode terminal UI runtime, modeled after OpenTUI and intended as the replacement interaction layer for ggcode's Bubble Tea TUI.
+
+Read these in order:
+
+1. `STATUS.md` — what exists now, what is broken, what was verified.
+2. `ROADMAP.md` — the ordered task list with acceptance criteria.
+3. `DESIGN.md` — architecture, feasibility analysis and the ggcode migration plan.
+4. `README.md` — public API sketch and component overview.
+
+## Hard constraints
+
+- Pure Go, no CGO. The terminal backend is `github.com/gdamore/tcell/v2`.
+- Keep the retained-tree model: every interactive element is a `core.Node` with real bounds; never regress to immediate-mode string rendering.
+- Mouse and keyboard must share actions through `keymap.Registry`; a clickable hint must dispatch the same command as its shortcut.
+- `MarkDirty()` is called from the UI goroutine. Background goroutines must mutate state through `App.Post(func())`.
+- Use `go build ./...`, `go vet ./...`, `go test -race ./...` before declaring work done.
+- Update `STATUS.md` and `ROADMAP.md` when a task lands or its scope changes.
+
+## Commands
+
+```bash
+go run ./examples/chat          # interactive demo
+go test ./...                   # unit + simulation tests
+go test -race ./...             # required before handoff
+go vet ./...
+gofmt -l .                      # must be empty
+go build ./...
+```
+
+Cross-platform sanity:
+
+```bash
+for os in linux windows darwin; do
+  for arch in amd64 arm64; do
+    CGO_ENABLED=0 GOOS=$os GOARCH=$arch go build ./...
+  done
+done
+```
+
+## Layout invariants
+
+- `layout.Compute(root, w, h)` lays out a tree. `layout.Place(node, rect)` lays out one subtree at an explicit rectangle.
+- Nodes added directly by a widget (virtual-list rows, absolutely managed children) must set `SkipLayout = true`; the parent layout will ignore them. Position and lay them out manually with `layout.Place`.
+- A `VirtualList` node must get a definite height (usually `FlexGrow`) because its normal flow children are all `SkipLayout`; it measures as zero content otherwise.
+- Background inheritance is contextual: always paint through `core.DrawContext.Fill` / `.Text`. A `Fill` with an explicit background updates the local draw context so text and children without a background keep the card color. Do not write directly to `ctx.Buf` unless you handle backgrounds yourself.
+- Clipping is done by `Node.ClipChildren` plus the draw-context clip. Scroll containers rely on this.
+
+## Mouse and focus invariants
+
+- `HitTest` returns the deepest visible node under the cursor. Mouse events bubble to ancestors until a handler returns `true` or `ev.Stop()` is called.
+- `MouseEnter` / `MouseLeave` are delivered directly to the affected nodes (not bubbled); hover styling belongs in `EventFunc`.
+- A click is synthesized from press/release on the same node within 2 cells; a second click within 420 ms sets `ClickCount = 2`.
+- Dialogs currently restore focus manually through `DialogOptions.OnClose`. There is no focus stack yet (see ROADMAP).
+- Mouse capture is enabled by `Options.Mouse`. `go run ./examples/chat -mouse=false` restores terminal-native text selection.
+
+## Where things live
+
+| Path | Responsibility |
+|------|----------------|
+| `core/` | geometry, colors, styles, layout style, keys, events, cell buffer, renderable node |
+| `layout/` | flex measure/placement, `SkipLayout`, `Place` |
+| `textutil/` | grapheme width, word/char wrapping, truncation |
+| `opentui/` | tcell loop, render/blit, mouse state machine, focus, keymap wiring, overlay |
+| `widgets/` | Text, Box, Button, Card, ScrollBox, Input, Select, Dialog, VirtualList, Textarea |
+| `keymap/` | command registry shared by keyboard and mouse actions |
+| `examples/chat/` | interactive acceptance demo |
+| `*_test.go` | unit tests; `opentui/run_test.go` uses tcell's simulation screen |
+
+## Testing patterns
+
+- Widget tests are same-package tests (`package widgets`) and may inspect private state.
+- Layout tests build nodes with fixed sizes, call `layout.Compute`, and assert `core.Rect`.
+- App-level tests use `tcell.NewSimulationScreen`, `Options{Screen: sim}`, `<-App.Ready()`, then `sim.InjectMouse` / `App.handleKey`. Do not read the simulation screen before `Ready`.
+- Prefer behavior tests over snapshots until a golden-frame helper exists.
+
+## Known traps
+
+- `VirtualList` rebuilds heights whenever its width or count changes. Its `HeightFor` must exactly match what the row renderer produces; otherwise rows clip or leave gaps. The demo duplicates the body wrap calculation in `messageHeight`.
+- `VirtualList.OnLayout` adds/removes row children, which marks the tree dirty and can cause one extra frame. This is expected today.
+- `Textarea` does not soft-wrap. Long lines scroll horizontally. `EnterSubmits` plus `Ctrl+J` is the portable newline path; Shift+Enter only works where the terminal reports it.
+- `Select` inside a dialog is not scrollable yet; long command lists overflow their card.
+- Do not call `App.Quit` before `Run` without expecting `Ready` to stay closed; tests use timeouts.
+- The repo currently has no commits. Do not assume a clean git baseline; inspect `git status` first.
+
+## Definition of done
+
+- New behavior has tests; app-level interaction changes are exercised through the demo or a simulation test.
+- `gofmt -l .` empty, `go vet ./...` clean, `go test -race ./...` green.
+- Demo still runs and the top journeys still work: session switch, transcript click, wheel, palette, send, multi-line composer, resize.
+- `STATUS.md` updated with verification results and any new limitation.
+- If a roadmap task is completed, move it to the done table in `STATUS.md` and mark it done in `ROADMAP.md`.

@@ -1,0 +1,571 @@
+package opentui
+
+import (
+	"sync"
+	"sync/atomic"
+	"time"
+
+	"github.com/gdamore/tcell/v2"
+	"github.com/topcheer/go-opentui/core"
+	"github.com/topcheer/go-opentui/keymap"
+	"github.com/topcheer/go-opentui/layout"
+)
+
+type Options struct {
+	Mouse  bool
+	Title  string
+	Screen tcell.Screen
+}
+
+type mouseState struct {
+	buttons     core.ButtonMask
+	hovered     *core.Node
+	pressTarget *core.Node
+	pressX      int
+	pressY      int
+	pressButton core.Button
+	lastTarget  *core.Node
+	lastClick   time.Time
+}
+
+type App struct {
+	opts    Options
+	screen  tcell.Screen
+	root    *core.Node
+	overlay *core.Node
+	keys    *keymap.Registry
+	focus   *core.Node
+	buf     *core.Buffer
+
+	events  chan tcell.Event
+	dirty   chan struct{}
+	post    chan func()
+	quit    chan struct{}
+	quitOn  sync.Once
+	ready   chan struct{}
+	readyOn sync.Once
+	running atomic.Bool
+
+	pasting bool
+	mouse   mouseState
+}
+
+func New(opts Options) *App {
+	a := &App{
+		opts:   opts,
+		screen: opts.Screen,
+		keys:   keymap.New(),
+		events: make(chan tcell.Event, 64),
+		dirty:  make(chan struct{}, 1),
+		post:   make(chan func(), 256),
+		quit:   make(chan struct{}),
+		ready:  make(chan struct{}),
+	}
+	a.root = core.NewNode("root")
+	a.root.Style.Direction = core.Column
+	a.root.SetNotifyDirty(a.RequestRender)
+	a.overlay = core.NewNode("overlay")
+	a.overlay.Style.Direction = core.Column
+	a.overlay.Style.AlignItems = core.AlignStretch
+	a.overlay.AcceptsMouse = false
+	a.overlay.SetNotifyDirty(a.RequestRender)
+	a.RequestRender()
+	return a
+}
+
+func (a *App) Root() *core.Node {
+	return a.root
+}
+
+func (a *App) Overlay() *core.Node {
+	return a.overlay
+}
+
+func (a *App) Keymap() *keymap.Registry {
+	return a.keys
+}
+
+func (a *App) SetRoot(n *core.Node) {
+	if n == nil || n == a.root {
+		return
+	}
+	if a.root != nil {
+		a.root.SetNotifyDirty(nil)
+	}
+	a.root = n
+	n.SetNotifyDirty(a.RequestRender)
+	if a.focus != nil && a.focus != n {
+		a.focus.Focused = false
+		a.focus = nil
+	}
+	a.RequestRender()
+}
+
+func (a *App) Focus(n *core.Node) {
+	if a.focus == n {
+		return
+	}
+	if a.focus != nil {
+		a.focus.Focused = false
+		a.focus.MarkDirty()
+	}
+	a.focus = n
+	if n != nil {
+		n.Focused = true
+		n.MarkDirty()
+	}
+	a.RequestRender()
+}
+
+func (a *App) Focused() *core.Node {
+	return a.focus
+}
+
+func (a *App) Ready() <-chan struct{} {
+	return a.ready
+}
+
+func (a *App) RequestRender() {
+	select {
+	case a.dirty <- struct{}{}:
+	default:
+	}
+}
+
+func (a *App) Post(fn func()) {
+	if fn == nil {
+		return
+	}
+	a.post <- fn
+}
+
+func (a *App) Quit() {
+	a.quitOn.Do(func() {
+		close(a.quit)
+		if a.screen != nil && a.running.Load() {
+			a.screen.PostEvent(tcell.NewEventInterrupt(nil))
+		}
+	})
+}
+
+func (a *App) Run() error {
+	if a.running.Load() {
+		return nil
+	}
+	if a.screen == nil {
+		s, err := tcell.NewScreen()
+		if err != nil {
+			return err
+		}
+		a.screen = s
+	}
+	if err := a.screen.Init(); err != nil {
+		return err
+	}
+	a.running.Store(true)
+	defer func() {
+		a.running.Store(false)
+		a.screen.Fini()
+	}()
+	if a.opts.Title != "" {
+		a.screen.SetTitle(a.opts.Title)
+	}
+	a.screen.EnablePaste()
+	a.screen.EnableFocus()
+	if a.opts.Mouse {
+		a.screen.EnableMouse(tcell.MouseMotionEvents)
+	}
+	a.render()
+	a.readyOn.Do(func() { close(a.ready) })
+	go a.poll()
+	select {
+	case <-a.quit:
+		return nil
+	default:
+	}
+	for {
+		select {
+		case <-a.quit:
+			return nil
+		case fn := <-a.post:
+			fn()
+			a.RequestRender()
+		case ev, ok := <-a.events:
+			if !ok || ev == nil {
+				return nil
+			}
+			if a.handleScreenEvent(ev) {
+				return nil
+			}
+		case <-a.dirty:
+			a.render()
+		}
+	}
+}
+
+func (a *App) poll() {
+	for {
+		ev := a.screen.PollEvent()
+		if ev == nil {
+			close(a.events)
+			return
+		}
+		select {
+		case a.events <- ev:
+		case <-a.quit:
+			return
+		}
+	}
+}
+
+func (a *App) handleScreenEvent(ev tcell.Event) bool {
+	switch ev := ev.(type) {
+	case *tcell.EventResize:
+		a.screen.Sync()
+		a.RequestRender()
+	case *tcell.EventKey:
+		a.handleKey(convertKey(ev, a.pasting))
+		a.RequestRender()
+	case *tcell.EventPaste:
+		a.pasting = ev.Start()
+		a.RequestRender()
+	case *tcell.EventMouse:
+		a.handleMouse(ev)
+		a.RequestRender()
+	case *tcell.EventInterrupt:
+		return true
+	}
+	return false
+}
+
+func (a *App) overlayActive() bool {
+	for _, c := range a.overlay.ChildNodes {
+		if c.Visible {
+			return true
+		}
+	}
+	return false
+}
+
+func (a *App) hitTest(x, y int) *core.Node {
+	if a.overlayActive() {
+		if n := a.overlay.HitTest(x, y); n != nil {
+			return n
+		}
+	}
+	return a.root.HitTest(x, y)
+}
+
+func (a *App) handleKey(k core.KeyEvent) {
+	if k.Key == core.KeyRune && k.Rune == 0 && k.Mods == 0 {
+		return
+	}
+	if k.Key == core.KeyTab {
+		a.cycleFocus(1)
+		return
+	}
+	if k.Key == core.KeyBacktab {
+		a.cycleFocus(-1)
+		return
+	}
+	if a.focus != nil && a.focus.HandleKey(&k) {
+		return
+	}
+	if a.keys.HandleKey(k) {
+		return
+	}
+	if k.Key == core.KeyRune && k.Mods&core.ModCtrl != 0 && (k.Rune == 'c' || k.Rune == 'C') {
+		a.Quit()
+	}
+}
+
+func (a *App) cycleFocus(dir int) {
+	scope := a.root
+	if a.overlayActive() {
+		scope = a.overlay
+	}
+	var nodes []*core.Node
+	collectFocusable(scope, &nodes)
+	if len(nodes) == 0 {
+		return
+	}
+	index := -1
+	for i, n := range nodes {
+		if n == a.focus {
+			index = i
+			break
+		}
+	}
+	if index == -1 {
+		if dir < 0 {
+			index = 0
+		} else {
+			index = len(nodes) - 1
+		}
+	}
+	index = (index + dir + len(nodes)) % len(nodes)
+	a.Focus(nodes[index])
+}
+
+func collectFocusable(n *core.Node, out *[]*core.Node) {
+	if n == nil || !n.Visible {
+		return
+	}
+	if n.Focusable {
+		*out = append(*out, n)
+	}
+	for _, c := range n.ChildNodes {
+		collectFocusable(c, out)
+	}
+}
+
+func (a *App) handleMouse(ev *tcell.EventMouse) {
+	x, y := ev.Position()
+	mods := core.Mods(0)
+	if ev.Modifiers()&tcell.ModCtrl != 0 {
+		mods |= core.ModCtrl
+	}
+	if ev.Modifiers()&tcell.ModAlt != 0 {
+		mods |= core.ModAlt
+	}
+	if ev.Modifiers()&tcell.ModShift != 0 {
+		mods |= core.ModShift
+	}
+	raw := ev.Buttons()
+	mask := maskFromTcell(raw)
+	if raw&tcell.WheelUp != 0 || raw&tcell.WheelDown != 0 {
+		scroll := 1
+		if raw&tcell.WheelUp != 0 {
+			scroll = -1
+		}
+		target := a.hitTest(x, y)
+		a.updateHover(target, x, y)
+		a.sendMouse(target, core.MouseEvent{
+			Action:  core.MouseScroll,
+			X:       x,
+			Y:       y,
+			Scroll:  scroll,
+			Buttons: mask,
+			Mods:    mods,
+		})
+		return
+	}
+	action := core.MouseMove
+	button := core.ButtonNone
+	prev := a.mouse.buttons
+	if mask != 0 && prev == 0 {
+		action = core.MouseDown
+		button = buttonFromMask(mask)
+	} else if mask == 0 && prev != 0 {
+		action = core.MouseUp
+		button = buttonFromMask(prev)
+	}
+	a.mouse.buttons = mask
+	target := a.hitTest(x, y)
+	if action == core.MouseMove {
+		a.updateHover(target, x, y)
+		a.sendMouse(target, core.MouseEvent{
+			Action:  core.MouseMove,
+			X:       x,
+			Y:       y,
+			Buttons: mask,
+			Mods:    mods,
+		})
+		return
+	}
+	if target == nil {
+		if action == core.MouseUp {
+			a.mouse.pressTarget = nil
+		}
+		return
+	}
+	if action == core.MouseDown {
+		if f := target.FocusableNode(); f != nil {
+			a.Focus(f)
+		}
+		a.mouse.pressTarget = target
+		a.mouse.pressX = x
+		a.mouse.pressY = y
+		a.mouse.pressButton = button
+		a.sendMouse(target, core.MouseEvent{
+			Action:  core.MouseDown,
+			X:       x,
+			Y:       y,
+			Button:  button,
+			Buttons: mask,
+			Mods:    mods,
+		})
+		return
+	}
+	a.sendMouse(target, core.MouseEvent{
+		Action:  core.MouseUp,
+		X:       x,
+		Y:       y,
+		Button:  button,
+		Buttons: mask,
+		Mods:    mods,
+	})
+	press := a.mouse.pressTarget
+	if press == nil || press != target {
+		a.mouse.pressTarget = nil
+		return
+	}
+	dist := abs(x-a.mouse.pressX) + abs(y-a.mouse.pressY)
+	if dist > 2 || button != a.mouse.pressButton {
+		a.mouse.pressTarget = nil
+		return
+	}
+	count := 1
+	now := time.Now()
+	if a.mouse.lastTarget == target && now.Sub(a.mouse.lastClick) < 420*time.Millisecond {
+		count = 2
+	}
+	a.sendMouse(target, core.MouseEvent{
+		Action:     core.MouseClick,
+		X:          x,
+		Y:          y,
+		Button:     button,
+		Buttons:    mask,
+		Mods:       mods,
+		ClickCount: count,
+	})
+	a.mouse.lastTarget = target
+	a.mouse.lastClick = now
+	a.mouse.pressTarget = nil
+}
+
+func (a *App) sendMouse(target *core.Node, m core.MouseEvent) {
+	if target == nil {
+		return
+	}
+	m.Target = target
+	ev := core.Event{Type: core.EventMouse, Mouse: m}
+	target.HandleEvent(&ev)
+}
+
+func (a *App) updateHover(target *core.Node, x, y int) {
+	old := a.mouse.hovered
+	if old == target {
+		return
+	}
+	oldSet := make(map[*core.Node]bool)
+	newSet := make(map[*core.Node]bool)
+	var oldPath []*core.Node
+	var newPath []*core.Node
+	for p := old; p != nil; p = p.ParentNode {
+		oldPath = append(oldPath, p)
+		oldSet[p] = true
+	}
+	for p := target; p != nil; p = p.ParentNode {
+		newPath = append(newPath, p)
+		newSet[p] = true
+	}
+	for _, p := range oldPath {
+		if newSet[p] {
+			continue
+		}
+		p.Hovered = false
+		sendHover(p, core.MouseLeave, x, y)
+	}
+	for i := len(newPath) - 1; i >= 0; i-- {
+		p := newPath[i]
+		if oldSet[p] {
+			continue
+		}
+		p.Hovered = true
+		sendHover(p, core.MouseEnter, x, y)
+	}
+	a.mouse.hovered = target
+}
+
+func sendHover(n *core.Node, action core.MouseAction, x, y int) {
+	if n == nil || n.EventFunc == nil {
+		return
+	}
+	ev := core.Event{Type: core.EventMouse, Mouse: core.MouseEvent{
+		Action: action,
+		X:      x,
+		Y:      y,
+		Target: n,
+	}}
+	n.EventFunc(n, &ev)
+	n.MarkDirty()
+}
+
+func (a *App) render() {
+	w, h := a.screen.Size()
+	if w <= 0 || h <= 0 {
+		return
+	}
+	if a.buf == nil || a.buf.W != w || a.buf.H != h {
+		a.buf = core.NewBuffer(w, h)
+	} else {
+		a.buf.Clear()
+	}
+	layout.Compute(a.root, w, h)
+	ctx := core.DrawContext{Buf: a.buf, Clip: core.Rect{X: 0, Y: 0, W: w, H: h}}
+	a.root.Draw(&ctx)
+	if a.overlayActive() {
+		layout.Compute(a.overlay, w, h)
+		a.overlay.Draw(&ctx)
+	}
+	a.blit(w, h)
+	if a.focus != nil {
+		if x, y, ok := a.focus.Cursor(); ok && x >= 0 && y >= 0 && x < w && y < h {
+			a.screen.ShowCursor(x, y)
+		} else {
+			a.screen.HideCursor()
+		}
+	} else {
+		a.screen.HideCursor()
+	}
+	a.screen.Show()
+	a.root.ClearDirty()
+	a.overlay.ClearDirty()
+}
+
+func (a *App) blit(w, h int) {
+	for y := 0; y < h; y++ {
+		for x := 0; x < w; x++ {
+			c := a.buf.Cells[y*w+x]
+			if c.Cont || c.Width <= 0 || c.Text == "" {
+				continue
+			}
+			a.screen.Put(x, y, c.Text, toTcellStyle(c.Style, c.Link))
+		}
+	}
+}
+
+func maskFromTcell(b tcell.ButtonMask) core.ButtonMask {
+	var m core.ButtonMask
+	if b&tcell.Button1 != 0 {
+		m |= core.MaskLeft
+	}
+	if b&tcell.Button2 != 0 {
+		m |= core.MaskRight
+	}
+	if b&tcell.Button3 != 0 {
+		m |= core.MaskMiddle
+	}
+	return m
+}
+
+func buttonFromMask(m core.ButtonMask) core.Button {
+	switch {
+	case m&core.MaskLeft != 0:
+		return core.ButtonLeft
+	case m&core.MaskRight != 0:
+		return core.ButtonRight
+	case m&core.MaskMiddle != 0:
+		return core.ButtonMiddle
+	default:
+		return core.ButtonNone
+	}
+}
+
+func abs(v int) int {
+	if v < 0 {
+		return -v
+	}
+	return v
+}
