@@ -81,10 +81,10 @@ done
 - `VirtualList` measures rows lazily and incrementally: `SetCount` append measures only new rows at the current width, width switches restore from a small per-width cache (max 4), and scrolling builds only visible rows. Call `ItemChanged(index)` when one row's content changes, `Invalidate()` for bulk changes, `Reload(n)` to replace all content. Its `HeightFor` must exactly match what the row renderer produces; otherwise rows clip or leave gaps. For Markdown bodies use `widgets.MarkdownHeight(text, bodyWidth, opts)` with the same options passed to `NewMarkdown` (layout-affecting code padding/label/line-number settings included).
 - `Markdown` caches layout by text+width; after mutating style/code fields directly call `Invalidate()`. `SetText` invalidates automatically.
 - `VirtualList.OnLayout` adds/removes row children, which marks the tree dirty and can cause one extra frame. This is expected today.
-- `Textarea` does not soft-wrap. Long lines scroll horizontally. `EnterSubmits` plus `Ctrl+J` is the portable newline path; Shift+Enter only works where the terminal reports it.
+- `Textarea` soft-wraps at cell width (prefers the last space, breaks CJK/wide runes safely) and syncs its explicit height to visual lines when wrapping is enabled; vertical movement and clicks use visual lines. `NoWrap: true` disables wrapping and scrolls horizontally instead. `EnterSubmits` plus `Ctrl+J` is the portable newline path; Shift+Enter only works where the terminal reports it. IME committed text works, but there is no inline pre-edit UI.
 - `Select` inside a dialog is not scrollable yet; long command lists overflow their card.
 - Do not call `App.Quit` before `Run` without expecting `Ready` to stay closed; tests use timeouts.
-- The repo currently has no commits. Do not assume a clean git baseline; inspect `git status` first.
+- The repo has milestone commits on main; no remote yet. Inspect `git status` before staging; stage only your own files.
 
 ## Definition of done
 

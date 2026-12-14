@@ -5,14 +5,14 @@ Repository: `/Volumes/new/ggai/go-opentui`
 Module: `github.com/topcheer/go-opentui`
 Go directive: `1.24.0` (toolchain used: Go 1.27.4)
 Backend: `github.com/gdamore/tcell/v2 v2.13.10`
-Git: initialized, **no commits yet**; all files are untracked.
+Git: initialized; milestone commits on `main` (no remote yet).
 
 ## TL;DR
 
 - Feasibility is validated: a retained renderable tree on tcell reproduces the opencode/OpenTUI interaction model (per-node hit testing, hover, clicks, wheel, dialogs, shared keyboard/mouse commands).
 - The library MVP and an interactive demo exist and pass the test suite.
 - Phase 1 is in progress: `VirtualList`, `Textarea`, `Markdown` + `CodeBlock`, and cell-level selection/copy are implemented and wired into the demo.
-- Next blockers for ggcode parity: incremental `VirtualList` heights, Textarea soft wrap, and routing/focus-stack abstractions. See `ROADMAP.md`.
+- Next blockers for ggcode parity: routing/focus-stack abstractions and IME composition polish. See `ROADMAP.md`.
 
 ## Verification (current tree)
 
@@ -35,6 +35,7 @@ Interactive smoke test (tmux, 100x30 and 70x22):
 - `Ctrl+J` inserts a newline and the composer grows
 - `Enter` sends and the virtual list appends + sticks to bottom
 - terminal resize re-flows the layout
+- a long CJK composer line soft-wraps, grows up to `MaxLines`, and reflows on resize
 - quit is clean, no panic
 
 Run it:
@@ -85,7 +86,7 @@ Keys in the demo: `Ctrl+P` palette, `Ctrl+N` new session, `Ctrl+L` clear, `Ctrl+
 - `Select`: keyboard + mouse, hover selects, disabled items, descriptions.
 - `Dialog`: full-screen backdrop, centered card, close button, Esc/backdrop close, footer/header/body.
 - `VirtualList`: variable-height items, only visible rows built, sticky bottom, wheel, draggable scrollbar, `ScrollToIndex`, `Reload` for content replacement, incremental append measurement, per-width height caches (bounded), and `ItemChanged(index)` single-row re-measure.
-- `Textarea`: multi-line editor, min/max visible lines, horizontal scroll, Enter policy (`EnterSubmits`), `Ctrl+J` newline, submit/cancel, dynamic height.
+- `Textarea`: multi-line editor, min/max visible lines, soft wrap (space-preferred + CJK char breaks) with visual-line up/down navigation and vertical scrolling, `NoWrap` horizontal scroll mode, dynamic height sync while typing, click mapping, Enter policy (`EnterSubmits`), `Ctrl+J` newline, submit/cancel.
 - `Markdown`: block parser (headings, paragraphs, bullet/ordered lists, blockquotes, fenced code blocks, horizontal rules), inline spans (`**bold**`, `*italic*`, `` `code` ``, links, autolinks, bare URLs, escapes), CJK word/char wrapping, `HeightFor(width)` / `MarkdownHeight` for virtualization, clickable links through `OnLink` + buffer link metadata.
 - `CodeBlock`: language label, background fill, optional line numbers, tabs expansion, char wrapping or truncation, simple keyword/string/comment/number token coloring, `HeightFor(width)`.
 
@@ -103,7 +104,7 @@ Keys in the demo: `Ctrl+P` palette, `Ctrl+N` new session, `Ctrl+L` clear, `Ctrl+
 - `layout`: row/column, grow, justify/align, percent/min/max, absolute, margin, space-between.
 - `textutil`: widths, word/char wrapping, truncation.
 - `keymap`: binding/dispatch and key string normalization.
-- `widgets`: input editing, select hover/click/disabled, scrollbox offsets/sticky/clamp, virtual list visible ranges/sticky/reload/incremental append/width cache/ItemChanged/10k scroll bounds, textarea editing/submit/vertical movement/height clamp, markdown block/inline parsing/CJK wrapping/links/height parity, codeblock label/numbers/wrapping/highlight/truncate.
+- `widgets`: input editing, select hover/click/disabled, scrollbox offsets/sticky/clamp, virtual list visible ranges/sticky/reload/incremental append/width cache/ItemChanged/10k scroll bounds, textarea editing/submit/vertical movement/height clamp/soft wrap CJK/word wrap/click mapping/NoWrap horizontal scroll, markdown block/inline parsing/CJK wrapping/links/height parity, codeblock label/numbers/wrapping/highlight/truncate.
 - `opentui`: render text, mouse click+hover, drag selection copy + click suppression, scrollbar drag non-selection, keyboard selection + Ctrl+Shift+C, mouse motion flags, key routing/focus/keymap, markdown link click through the app with buffer link metadata, full run loop with a simulation screen.
 
 ## Known gaps
@@ -114,12 +115,11 @@ Keys in the demo: `Ctrl+P` palette, `Ctrl+N` new session, `Ctrl+L` clear, `Ctrl+
 2. **Text selection is cell-level and not yet wired into every widget.** Drag selection works on transcript/content nodes and copies via OSC52 + platform fallback; widgets that consume `MouseDown` (Input/Textarea/Dialog card/scrollbars) do not start a drag selection. Keyboard selection extends from the focused cursor/cell. Workaround for arbitrary text: `-mouse=false` (or `SetMouseCapture(false)`) for native terminal selection.
 3. **No router/panel/focus stack.** Navigation lives in demo application state; dialogs restore focus manually through `OnClose`; panels are not a library abstraction.
 4. **VirtualList still measures every row on width change.** Append is now incremental and past widths are cached (bounded to a few layouts), so scrolling and growing a long session avoid O(n) work; switching to a never-seen width still measures all rows once. `ItemChanged(index)` re-measures one row and updates prefix sums in O(n - index); bulk changes should use `Invalidate()`.
-5. **Textarea has no soft wrap.** Long lines scroll horizontally; vertical movement is logical-line based. Shift+Enter is terminal-dependent; `Ctrl+J` is the portable newline (documented in the placeholder).
-6. **No IME composition UI.** Committed text works, but an inline pre-edit/composition view is not implemented.
-7. **Layout runs on every render.** There is no dirty-subtree layout cache or viewport culling above VirtualList.
-8. **Dialog content can clip.** Cards are clamped to the screen (`MaxWidth/MaxHeight = 100%`), but only widgets such as `ScrollBox` scroll; a tall non-scrolling body will be cut.
-9. **No media.** No Kitty/Sixel image integration, video, audio, frame buffer, or 3D. tcell can lock a region for sixel but encoding/transport is not implemented.
-10. **No stable API/version tag.** Everything is pre-1.0 and may move.
+5. **No IME composition UI.** Committed text and paste work (including soft-wrapped CJK input), but an inline pre-edit/composition view is not implemented.
+6. **Layout runs on every render.** There is no dirty-subtree layout cache or viewport culling above VirtualList.
+7. **Dialog content can clip.** Cards are clamped to the screen (`MaxWidth/MaxHeight = 100%`), but only widgets such as `ScrollBox` scroll; a tall non-scrolling body will be cut.
+8. **No media.** No Kitty/Sixel image integration, video, audio, frame buffer, or 3D. tcell can lock a region for sixel but encoding/transport is not implemented.
+9. **No stable API/version tag.** Everything is pre-1.0 and may move.
 
 ### Priority 2 — paper cuts / follow-ups
 
@@ -143,9 +143,8 @@ Keys in the demo: `Ctrl+P` palette, `Ctrl+N` new session, `Ctrl+L` clear, `Ctrl+
 
 ## Immediate next actions
 
-1. Add Textarea soft wrap (`P1-4`).
-2. Add router/panel stack + focus stack (`P1-5`).
-3. Add golden frames + storybook (`P1-6`).
-4. Add Diff/TextTable/LineNumber widgets (`P1-7`), then start the ggcode `internal/tui2` shell spike (`P2-1`).
+1. Add router/panel stack + focus stack (`P1-5`).
+2. Add golden frames + storybook (`P1-6`).
+3. Add Diff/TextTable/LineNumber widgets (`P1-7`), then start the ggcode `internal/tui2` shell spike (`P2-1`).
 
 Detailed task scopes, acceptance criteria and ordering are in `ROADMAP.md`.

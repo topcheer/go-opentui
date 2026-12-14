@@ -78,7 +78,7 @@ Likely files: `widgets/virtual_list.go`, `widgets/virtual_list_test.go`.
 
 Status: done. `SetCount` append measures only new rows, width switches restore from a bounded per-width cache, `ItemChanged(index)` re-measures one row and updates prefix sums, and `Invalidate()` keeps the bulk path. Tests assert measure counts; `BenchmarkVirtualListScroll10k` runs ~1us/scroll-op.
 
-### P1-4 Textarea soft wrap and IME notes (medium)
+### P1-4 Textarea soft wrap and IME notes (done)
 
 Goal: composer behaves like a normal multi-line editor for long lines.
 
@@ -97,6 +97,8 @@ Acceptance:
 - Demo composer wraps and still grows to `MaxLines`.
 
 Likely files: `widgets/textarea.go`, `widgets/textarea_test.go`, `textutil/`.
+
+Status: done. `Textarea` soft-wraps at the available cell width (prefers the last space, breaks CJK/wide runes safely), tracks cursor index to visual line/cell, moves up/down across visual lines preserving the preferred column, scrolls vertically by visual lines, and syncs its explicit height to wrapped lines while typing up to `MaxLines`. `NoWrap` keeps horizontal scrolling. Tests cover CJK wrap/cursor, typing growth, scroll visibility, space-preferred wrap, click mapping, and `NoWrap`; the chat demo composer wraps and grows live. IME committed text/paste works; inline pre-edit is documented as a limitation.
 
 ### P1-5 Router, panel stack, focus stack (medium-high)
 

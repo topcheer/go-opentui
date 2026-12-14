@@ -43,7 +43,7 @@ This repository is an MVP / foundation, not a finished OpenTUI port. What works 
 | Mouse dispatch + hover + click + wheel | done |
 | ScrollBox + scrollbar drag + sticky bottom | done |
 | VirtualList (variable heights, visible-only rows) | done, incremental append + per-width caches |
-| Textarea (multi-line, grow to max lines) | done, soft wrap planned |
+| Textarea (multi-line, grow to max lines) | done, soft wrap + NoWrap |
 | Input/select/button/card/dialog | done |
 | Keymap + focus + Tab | done |
 | tcell backend + simulation tests | done |

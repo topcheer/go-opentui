@@ -1,6 +1,7 @@
 package widgets
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/topcheer/go-opentui/core"
@@ -93,5 +94,119 @@ func TestTextareaPasteNewline(t *testing.T) {
 	textareaKey(ta, core.KeyEvent{Key: core.KeyRune, Rune: '\n', Paste: true})
 	if ta.Value() != "\n" {
 		t.Fatalf("value %q", ta.Value())
+	}
+}
+
+func drawTextarea(ta *Textarea, w, h int) []string {
+	ta.Node.SetBounds(core.Rect{X: 0, Y: 0, W: w, H: h})
+	buf := core.NewBuffer(w, h)
+	ctx := core.DrawContext{Buf: buf, Clip: core.Rect{X: 0, Y: 0, W: w, H: h}}
+	ta.Node.Draw(&ctx)
+	return buf.Lines()
+}
+
+func TestTextareaSoftWrapCJK(t *testing.T) {
+	ta := NewTextarea("ta", TextareaOptions{Value: "一二三四五六七八九十", MinLines: 1, MaxLines: 5})
+	segs := ta.visualLines(4)
+	if len(segs) != 5 {
+		t.Fatalf("segments %d: %+v", len(segs), segs)
+	}
+	drawTextarea(ta, 4, 5)
+	if ta.Node.Style.Height != core.Px(5) {
+		t.Fatalf("height %+v", ta.Node.Style.Height)
+	}
+	x, y, ok := ta.cursorPos(ta.Node)
+	if !ok || x < 0 || x >= 4 || y != 4 {
+		t.Fatalf("cursor %d,%d ok=%v", x, y, ok)
+	}
+	// Up moves to the previous visual line, preserving the cell column.
+	textareaKey(ta, core.KeyEvent{Key: core.KeyUp})
+	if ta.cursor != 8 {
+		t.Fatalf("cursor after up %d", ta.cursor)
+	}
+	textareaKey(ta, core.KeyEvent{Key: core.KeyDown})
+	if ta.cursor != 10 {
+		t.Fatalf("cursor after down %d", ta.cursor)
+	}
+}
+
+func TestTextareaSoftWrapTypingGrowsHeight(t *testing.T) {
+	ta := NewTextarea("ta", TextareaOptions{MinLines: 1, MaxLines: 5})
+	drawTextarea(ta, 4, 1)
+	for _, r := range "一二三四五" {
+		textareaKey(ta, core.KeyEvent{Key: core.KeyRune, Rune: r})
+	}
+	if ta.Value() != "一二三四五" {
+		t.Fatalf("value %q", ta.Value())
+	}
+	if ta.Node.Style.Height != core.Px(3) {
+		t.Fatalf("height %+v", ta.Node.Style.Height)
+	}
+}
+
+func TestTextareaSoftWrapScrollKeepsCursorVisible(t *testing.T) {
+	ta := NewTextarea("ta", TextareaOptions{
+		Value:    "一二三四五六七八九十",
+		MinLines: 1,
+		MaxLines: 2,
+	})
+	lines := drawTextarea(ta, 4, 2)
+	if ta.Node.Style.Height != core.Px(2) {
+		t.Fatalf("height %+v", ta.Node.Style.Height)
+	}
+	x, y, ok := ta.cursorPos(ta.Node)
+	if !ok || x < 0 || x >= 4 || y < 0 || y >= 2 {
+		t.Fatalf("cursor %d,%d ok=%v", x, y, ok)
+	}
+	// The last two visual lines (七八 / 九十) are rendered after scrolling.
+	joined := strings.Join(lines, "")
+	if !strings.Contains(strings.ReplaceAll(joined, " ", ""), "七八九十") {
+		t.Fatalf("rendered lines %q", lines)
+	}
+}
+
+func TestTextareaWordWrapAndClick(t *testing.T) {
+	ta := NewTextarea("ta", TextareaOptions{Value: "hello world foo"})
+	segs := ta.visualLines(7)
+	if len(segs) != 3 {
+		t.Fatalf("segments %+v", segs)
+	}
+	runes := []rune("hello world foo")
+	got := []string{
+		string(runes[segs[0].start:segs[0].end]),
+		string(runes[segs[1].start:segs[1].end]),
+		string(runes[segs[2].start:segs[2].end]),
+	}
+	want := []string{"hello ", "world ", "foo"}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Fatalf("segment %d %q want %q", i, got[i], want[i])
+		}
+	}
+	drawTextarea(ta, 7, 3)
+	ev := &core.Event{Type: core.EventMouse, Mouse: core.MouseEvent{Action: core.MouseClick, X: 1, Y: 1}}
+	if !ta.Node.EventFunc(ta.Node, ev) {
+		t.Fatal("click not handled")
+	}
+	if ta.cursor != 7 {
+		t.Fatalf("cursor after click %d", ta.cursor)
+	}
+}
+
+func TestTextareaNoWrapHorizontalScroll(t *testing.T) {
+	ta := NewTextarea("ta", TextareaOptions{Value: "abcdefghij", NoWrap: true, MaxLines: 1})
+	lines := drawTextarea(ta, 4, 1)
+	if ta.Node.Style.Height != core.Px(1) {
+		t.Fatalf("height %+v", ta.Node.Style.Height)
+	}
+	if len(ta.visualLines(4)) != 1 {
+		t.Fatal("NoWrap should not split logical lines")
+	}
+	if !strings.Contains(lines[0], "hij") {
+		t.Fatalf("expected tail of line, got %q", lines[0])
+	}
+	x, y, ok := ta.cursorPos(ta.Node)
+	if !ok || x != 3 || y != 0 {
+		t.Fatalf("cursor %d,%d ok=%v", x, y, ok)
 	}
 }

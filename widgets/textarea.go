@@ -16,9 +16,11 @@ type TextareaOptions struct {
 	MinLines     int
 	MaxLines     int
 	EnterSubmits bool
-	OnChange     func(string)
-	OnSubmit     func(string)
-	OnCancel     func()
+	// NoWrap disables soft wrapping; long lines scroll horizontally instead.
+	NoWrap   bool
+	OnChange func(string)
+	OnSubmit func(string)
+	OnCancel func()
 }
 
 type Textarea struct {
@@ -30,6 +32,7 @@ type Textarea struct {
 	MinLines     int
 	MaxLines     int
 	EnterSubmits bool
+	NoWrap       bool
 	OnChange     func(string)
 	OnSubmit     func(string)
 	OnCancel     func()
@@ -39,6 +42,14 @@ type Textarea struct {
 	scrollX    int
 	scrollY    int
 	desiredCol int
+	lastWidth  int
+}
+
+// wrapSegment is a visual line slice of one logical line (rune columns).
+type wrapSegment struct {
+	line  int
+	start int
+	end   int
 }
 
 func NewTextarea(id string, opts TextareaOptions) *Textarea {
@@ -51,6 +62,7 @@ func NewTextarea(id string, opts TextareaOptions) *Textarea {
 		MinLines:     opts.MinLines,
 		MaxLines:     opts.MaxLines,
 		EnterSubmits: opts.EnterSubmits,
+		NoWrap:       opts.NoWrap,
 		OnChange:     opts.OnChange,
 		OnSubmit:     opts.OnSubmit,
 		OnCancel:     opts.OnCancel,
@@ -148,6 +160,116 @@ func (t *Textarea) indexAt(line, col int) int {
 	return index + col
 }
 
+// visualLines splits logical lines into wrapped visual segments at width.
+// Wrapping prefers the last space on the line and never loses runes.
+func (t *Textarea) visualLines(width int) []wrapSegment {
+	if width < 1 {
+		width = 1
+	}
+	lines := t.lines()
+	var out []wrapSegment
+	for li, line := range lines {
+		runes := []rune(line)
+		if t.NoWrap {
+			out = append(out, wrapSegment{line: li, start: 0, end: len(runes)})
+			continue
+		}
+		if len(runes) == 0 {
+			out = append(out, wrapSegment{line: li, start: 0, end: 0})
+			continue
+		}
+		start := 0
+		for start < len(runes) {
+			w := 0
+			i := start
+			lastSpace := -1
+			for i < len(runes) {
+				rw := textutil.RuneWidth(runes[i])
+				if rw < 0 {
+					rw = 0
+				}
+				if w+rw > width && i > start {
+					break
+				}
+				if runes[i] == ' ' {
+					lastSpace = i
+				}
+				w += rw
+				i++
+			}
+			if i < len(runes) && lastSpace >= start {
+				i = lastSpace + 1
+			}
+			out = append(out, wrapSegment{line: li, start: start, end: i})
+			start = i
+		}
+	}
+	if len(out) == 0 {
+		out = append(out, wrapSegment{line: 0, start: 0, end: 0})
+	}
+	return out
+}
+
+// locateVisual returns the visual segments and the cursor's visual line index
+// and cell offset within that visual line at width.
+func (t *Textarea) locateVisual(width int) ([]wrapSegment, int, int) {
+	segs := t.visualLines(width)
+	line, col := t.lineCol()
+	lastForLine := -1
+	for i, s := range segs {
+		if s.line != line {
+			continue
+		}
+		lastForLine = i
+		if col >= s.start && col <= s.end {
+			runes := t.lineRunes(line)
+			end := min(col, len(runes))
+			end = min(end, s.end)
+			if end < s.start {
+				end = s.start
+			}
+			return segs, i, textutil.Width(string(runes[s.start:end]))
+		}
+	}
+	if lastForLine < 0 {
+		return segs, 0, 0
+	}
+	s := segs[lastForLine]
+	runes := t.lineRunes(line)
+	end := min(min(col, len(runes)), s.end)
+	if end < s.start {
+		end = s.start
+	}
+	return segs, lastForLine, textutil.Width(string(runes[s.start:end]))
+}
+
+func colAtVisualX(runes []rune, seg wrapSegment, targetX int) int {
+	if targetX < 0 {
+		targetX = 0
+	}
+	w := 0
+	col := seg.start
+	for col < seg.end {
+		rw := textutil.RuneWidth(runes[col])
+		if rw < 0 {
+			rw = 0
+		}
+		if w+rw > targetX {
+			break
+		}
+		w += rw
+		col++
+	}
+	return col
+}
+
+func (t *Textarea) wrapWidth() int {
+	if w := t.Node.Bounds.W - t.Node.Style.Padding.Horizontal(); w > 0 {
+		return w
+	}
+	return t.lastWidth
+}
+
 func (t *Textarea) measure(n *core.Node, availW int) (int, int) {
 	w := 1
 	for _, line := range t.lines() {
@@ -156,11 +278,20 @@ func (t *Textarea) measure(n *core.Node, availW int) (int, int) {
 	if availW > 0 && w > availW {
 		w = availW
 	}
-	return w, len(t.lines())
+	h := len(t.lines())
+	if !t.NoWrap && availW > 0 {
+		h = len(t.visualLines(availW))
+	}
+	h = clamp(h, t.MinLines, t.MaxLines)
+	return w, h
 }
 
 func (t *Textarea) syncHeight() {
-	visible := clamp(len(t.lines()), t.MinLines, t.MaxLines)
+	visible := len(t.lines())
+	if !t.NoWrap && t.lastWidth > 0 {
+		visible = len(t.visualLines(t.lastWidth))
+	}
+	visible = clamp(visible, t.MinLines, t.MaxLines)
 	h := visible + t.Node.Style.Padding.Vertical()
 	if t.Node.Style.Height.Unit != core.UnitPoints || int(t.Node.Style.Height.Value) != h {
 		t.Node.Style.Height = core.Px(h)
@@ -172,6 +303,14 @@ func (t *Textarea) draw(n *core.Node, ctx *core.DrawContext) {
 	if inner.W <= 0 || inner.H <= 0 {
 		return
 	}
+	if t.lastWidth != inner.W {
+		t.lastWidth = inner.W
+		old := t.Node.Style.Height
+		t.syncHeight()
+		if t.Node.Style.Height != old {
+			t.Node.MarkDirty()
+		}
+	}
 	st := t.Style
 	if n.Focused && styleSet(t.Focus) {
 		st = t.Focus
@@ -179,7 +318,6 @@ func (t *Textarea) draw(n *core.Node, ctx *core.DrawContext) {
 	if !st.Bg.IsDefault() {
 		ctx.Fill(inner, core.Style{Bg: st.Bg})
 	}
-	lines := t.lines()
 	empty := len(t.value) == 0
 	if empty && t.Placeholder != "" {
 		dim := st
@@ -191,31 +329,59 @@ func (t *Textarea) draw(n *core.Node, ctx *core.DrawContext) {
 	}
 	t.ensureScroll(inner.W, inner.H)
 	clip := ctx.WithClip(inner)
+	if t.NoWrap {
+		lines := t.lines()
+		for i := 0; i < inner.H; i++ {
+			index := t.scrollY + i
+			if index >= len(lines) {
+				break
+			}
+			clip.Text(inner.X-t.scrollX, inner.Y+i, lines[index], st, "")
+		}
+		if !n.Focused || empty {
+			return
+		}
+		line, col := t.lineCol()
+		if line < t.scrollY || line >= t.scrollY+inner.H {
+			return
+		}
+		runes := t.lineRunes(line)
+		prefix := string(runes[:min(col, len(runes))])
+		x := inner.X + textutil.Width(prefix) - t.scrollX
+		t.drawCursor(clip, x, inner.Y+line-t.scrollY, runes, col)
+		return
+	}
+	segs := t.visualLines(inner.W)
 	for i := 0; i < inner.H; i++ {
-		index := t.scrollY + i
-		if index >= len(lines) {
+		idx := t.scrollY + i
+		if idx >= len(segs) {
 			break
 		}
-		clip.Text(inner.X-t.scrollX, inner.Y+i, lines[index], st, "")
+		seg := segs[idx]
+		runes := t.lineRunes(seg.line)
+		clip.Text(inner.X, inner.Y+i, string(runes[seg.start:seg.end]), st, "")
 	}
 	if !n.Focused || empty {
 		return
 	}
-	line, col := t.lineCol()
-	if line < t.scrollY || line >= t.scrollY+inner.H {
+	_, vIdx, vx := t.locateVisual(inner.W)
+	if vIdx < t.scrollY || vIdx >= t.scrollY+inner.H {
 		return
 	}
+	line, col := t.lineCol()
 	runes := t.lineRunes(line)
-	prefix := string(runes[:min(col, len(runes))])
-	x := inner.X + textutil.Width(prefix) - t.scrollX
+	t.drawCursor(clip, inner.X+vx, inner.Y+vIdx-t.scrollY, runes, col)
+}
+
+func (t *Textarea) drawCursor(clip core.DrawContext, x, y int, runes []rune, col int) {
 	curSt := t.Cursor
 	if !styleSet(curSt) {
 		curSt = core.Style{Reverse: true}
 	}
 	if col < len(runes) {
-		clip.Text(x, inner.Y+line-t.scrollY, string(runes[col]), curSt, "")
+		clip.Text(x, y, string(runes[col]), curSt, "")
 	} else {
-		clip.Text(x, inner.Y+line-t.scrollY, " ", curSt, "")
+		clip.Text(x, y, " ", curSt, "")
 	}
 }
 
@@ -223,26 +389,38 @@ func (t *Textarea) ensureScroll(width, height int) {
 	if width <= 0 || height <= 0 {
 		return
 	}
-	lines := t.lines()
-	line, col := t.lineCol()
-	if line < t.scrollY {
-		t.scrollY = line
+	if t.NoWrap {
+		lines := t.lines()
+		line, col := t.lineCol()
+		if line < t.scrollY {
+			t.scrollY = line
+		}
+		if line >= t.scrollY+height {
+			t.scrollY = line - height + 1
+		}
+		t.scrollY = clamp(t.scrollY, 0, max(0, len(lines)-height))
+		runes := t.lineRunes(line)
+		prefixW := textutil.Width(string(runes[:min(col, len(runes))]))
+		if prefixW < t.scrollX {
+			t.scrollX = prefixW
+		}
+		if prefixW-t.scrollX >= width {
+			t.scrollX = prefixW - width + 1
+		}
+		if t.scrollX < 0 {
+			t.scrollX = 0
+		}
+		return
 	}
-	if line >= t.scrollY+height {
-		t.scrollY = line - height + 1
+	segs, idx, _ := t.locateVisual(width)
+	if idx < t.scrollY {
+		t.scrollY = idx
 	}
-	t.scrollY = clamp(t.scrollY, 0, max(0, len(lines)-height))
-	runes := t.lineRunes(line)
-	prefixW := textutil.Width(string(runes[:min(col, len(runes))]))
-	if prefixW < t.scrollX {
-		t.scrollX = prefixW
+	if idx >= t.scrollY+height {
+		t.scrollY = idx - height + 1
 	}
-	if prefixW-t.scrollX >= width {
-		t.scrollX = prefixW - width + 1
-	}
-	if t.scrollX < 0 {
-		t.scrollX = 0
-	}
+	t.scrollY = clamp(t.scrollY, 0, max(0, len(segs)-height))
+	t.scrollX = 0
 }
 
 func (t *Textarea) cursorPos(n *core.Node) (int, int, bool) {
@@ -250,12 +428,25 @@ func (t *Textarea) cursorPos(n *core.Node) (int, int, bool) {
 	if inner.W <= 0 || inner.H <= 0 {
 		return 0, 0, false
 	}
+	if t.lastWidth != inner.W {
+		t.lastWidth = inner.W
+		t.syncHeight()
+	}
 	t.ensureScroll(inner.W, inner.H)
-	line, col := t.lineCol()
-	runes := t.lineRunes(line)
-	x := inner.X + textutil.Width(string(runes[:min(col, len(runes))])) - t.scrollX
-	x = clamp(x, inner.X, inner.Right()-1)
-	y := inner.Y + line - t.scrollY
+	if t.NoWrap {
+		line, col := t.lineCol()
+		runes := t.lineRunes(line)
+		x := inner.X + textutil.Width(string(runes[:min(col, len(runes))])) - t.scrollX
+		x = clamp(x, inner.X, inner.Right()-1)
+		y := inner.Y + line - t.scrollY
+		if y < inner.Y || y >= inner.Bottom() {
+			return 0, 0, false
+		}
+		return x, y, true
+	}
+	_, vIdx, vx := t.locateVisual(inner.W)
+	x := clamp(inner.X+vx, inner.X, inner.Right()-1)
+	y := inner.Y + vIdx - t.scrollY
 	if y < inner.Y || y >= inner.Bottom() {
 		return 0, 0, false
 	}
@@ -269,29 +460,48 @@ func (t *Textarea) event(n *core.Node, ev *core.Event) bool {
 	switch ev.Mouse.Action {
 	case core.MouseDown, core.MouseClick:
 		inner := n.Bounds.Inset(n.Style.Padding)
-		lines := t.lines()
-		line := t.scrollY + ev.Mouse.Y - inner.Y
-		line = clamp(line, 0, max(0, len(lines)-1))
-		target := ev.Mouse.X - inner.X + t.scrollX
-		if target < 0 {
-			target = 0
+		if inner.W <= 0 || inner.H <= 0 {
+			return false
 		}
-		col := 0
-		runes := t.lineRunes(line)
-		width := 0
-		for col < len(runes) {
-			w := textutil.RuneWidth(runes[col])
-			if w <= 0 {
+		if t.NoWrap {
+			lines := t.lines()
+			line := t.scrollY + ev.Mouse.Y - inner.Y
+			line = clamp(line, 0, max(0, len(lines)-1))
+			target := ev.Mouse.X - inner.X + t.scrollX
+			if target < 0 {
+				target = 0
+			}
+			col := 0
+			runes := t.lineRunes(line)
+			width := 0
+			for col < len(runes) {
+				w := textutil.RuneWidth(runes[col])
+				if w <= 0 {
+					col++
+					continue
+				}
+				if width+w > target {
+					break
+				}
+				width += w
 				col++
-				continue
 			}
-			if width+w > target {
-				break
-			}
-			width += w
-			col++
+			t.cursor = t.indexAt(line, col)
+			t.desiredCol = -1
+			n.MarkDirty()
+			return true
 		}
-		t.cursor = t.indexAt(line, col)
+		if t.lastWidth != inner.W {
+			t.lastWidth = inner.W
+			t.syncHeight()
+		}
+		t.ensureScroll(inner.W, inner.H)
+		segs := t.visualLines(inner.W)
+		vidx := clamp(t.scrollY+ev.Mouse.Y-inner.Y, 0, max(0, len(segs)-1))
+		seg := segs[vidx]
+		runes := t.lineRunes(seg.line)
+		col := colAtVisualX(runes, seg, ev.Mouse.X-inner.X)
+		t.cursor = t.indexAt(seg.line, col)
 		t.desiredCol = -1
 		n.MarkDirty()
 		return true
@@ -399,17 +609,34 @@ func (t *Textarea) submit() {
 }
 
 func (t *Textarea) moveVertical(dir int) {
-	line, col := t.lineCol()
-	if t.desiredCol < 0 {
-		t.desiredCol = col
-	}
-	target := line + dir
-	lines := t.lines()
-	if target < 0 || target >= len(lines) {
+	width := t.wrapWidth()
+	if t.NoWrap || width <= 0 {
+		line, col := t.lineCol()
+		if t.desiredCol < 0 {
+			t.desiredCol = col
+		}
+		target := line + dir
+		lines := t.lines()
+		if target < 0 || target >= len(lines) {
+			return
+		}
+		runes := t.lineRunes(target)
+		t.cursor = t.indexAt(target, min(t.desiredCol, len(runes)))
+		t.Node.MarkDirty()
 		return
 	}
-	runes := t.lineRunes(target)
-	t.cursor = t.indexAt(target, min(t.desiredCol, len(runes)))
+	segs, idx, vx := t.locateVisual(width)
+	if t.desiredCol < 0 {
+		t.desiredCol = vx
+	}
+	target := idx + dir
+	if target < 0 || target >= len(segs) {
+		return
+	}
+	seg := segs[target]
+	runes := t.lineRunes(seg.line)
+	col := colAtVisualX(runes, seg, t.desiredCol)
+	t.cursor = t.indexAt(seg.line, col)
 	t.Node.MarkDirty()
 }
 
