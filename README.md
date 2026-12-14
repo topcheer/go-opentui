@@ -26,6 +26,7 @@ go-opentui reimplements that model in pure Go on top of [tcell](https://github.c
 - VirtualList with variable row heights, visible-only building, sticky bottom
 - Text with word/char wrapping, CJK/emoji widths, truncation, alignment, hyperlinks
 - Input, Textarea, Button, Card, Select, Dialog and command palette building blocks
+- Markdown with headings, lists, quotes, fenced code blocks, inline emphasis/code, clickable links, and `HeightFor` measurement for virtualized transcripts
 - One keymap registry shared by keyboard and mouse actions
 - tcell backend: truecolor, bracketed paste, focus events, CSI-u/Kitty keys, Windows/macOS/Linux, simulation screen for tests
 - CGO-free
@@ -45,7 +46,8 @@ This repository is an MVP / foundation, not a finished OpenTUI port. What works 
 | Input/select/button/card/dialog | done |
 | Keymap + focus + Tab | done |
 | tcell backend + simulation tests | done |
-| Markdown / code / diff rendering | planned |
+| Markdown / code rendering | done |
+| Diff / table / standalone line numbers | planned |
 | Text selection / copy | planned |
 | IME composition polish | planned |
 | Images (sixel/kitty graphics) | planned |

@@ -99,7 +99,7 @@ func main() {
 			messages: []message{
 				{role: "system", text: "Welcome to go-opentui. The whole screen is a retained renderable tree: hover rows, click messages, wheel the transcript, resize the terminal."},
 				{role: "user", text: "So mouse clicks are first-class here?"},
-				{role: "assistant", text: "Yes. Every row is a node with its own bounds. The renderer hit-tests the tree, then the same node-level actions are reused by keyboard commands. Try the sidebar, the tabs, the footer hints and Ctrl+P."},
+				{role: "assistant", text: "## Retained rows, not strings\n\nEvery row here is a **node with real bounds**. Hover a row, click it, or wheel the transcript:\n\n- sidebar items switch sessions\n- `Ctrl+P` opens the command palette\n- transcript rows open a detail dialog\n\n> Mouse events bubble from the deepest hit node to its ancestors.\n\n```go\napp := opentui.New(opentui.Options{Mouse: true})\napp.Run()\n```\n\nRendered with `widgets.Markdown` · [OpenTUI](https://github.com/sst/opentui)"},
 			},
 		},
 		{
@@ -107,7 +107,7 @@ func main() {
 			messages: []message{
 				{role: "system", text: "This pane is a flex column: header 1 row, virtual list grows, composer grows with the textarea, status 1 row."},
 				{role: "user", text: "What happens when I make the terminal narrow?"},
-				{role: "assistant", text: "Yoga-style layout recomputes on resize. Text re-wraps, the sidebar keeps its fixed width, and the scrollbox keeps the remaining space. No manual coordinate math in the widgets."},
+				{role: "assistant", text: "Yoga-style layout recomputes on resize. Text re-wraps, the sidebar keeps its fixed width, and the scrollbox keeps the remaining space. No manual coordinate math in the widgets.\n\n1. Measure with the available width\n2. Place children in flow order\n3. Clip what overflows\n\n> Try resizing this terminal while this row is visible."},
 			},
 		},
 		{
@@ -115,7 +115,7 @@ func main() {
 			messages: []message{
 				{role: "system", text: "Mouse events bubble from the deepest hit node through its ancestors. Hover enter/leave is sent along both paths."},
 				{role: "user", text: "How do dialogs stop click-through?"},
-				{role: "assistant", text: "The backdrop is a full-screen node; the card consumes mouse down/up/click. Clicks on the backdrop close the dialog, clicks on the card stay inside. Same pattern as opencode."},
+				{role: "assistant", text: "The backdrop is a full-screen node; the card consumes mouse down/up/click. Clicks on the backdrop close the dialog, clicks on the card stay inside. *Same pattern as opencode.*\n\n```text\nbackdrop click -> close\ncard click     -> consume\n```"},
 			},
 		},
 	}
@@ -420,13 +420,42 @@ func (d *demo) reloadMessages() {
 	d.list.Reload(len(d.sessions[d.active].messages))
 }
 
+func (d *demo) markdownOptions() widgets.MarkdownOptions {
+	return widgets.MarkdownOptions{
+		Style:           core.Style{Fg: d.th.text},
+		HeadingStyle:    core.Style{Fg: d.th.accent, Bold: true},
+		InlineCodeStyle: core.Style{Fg: d.th.yellow},
+		LinkStyle:       core.Style{Fg: d.th.accent, Underline: true},
+		QuoteStyle:      core.Style{Fg: d.th.muted, Italic: true},
+		RuleStyle:       core.Style{Fg: d.th.border},
+		BulletStyle:     core.Style{Fg: d.th.accent, Bold: true},
+		Code: widgets.CodeBlockOptions{
+			Style:           core.Style{Fg: d.th.text},
+			Background:      d.th.panel,
+			LabelStyle:      core.Style{Fg: d.th.muted, Dim: true},
+			LineNumberStyle: core.Style{Fg: d.th.border},
+			KeywordStyle:    core.Style{Fg: d.th.accent, Bold: true},
+			StringStyle:     core.Style{Fg: d.th.green},
+			CommentStyle:    core.Style{Fg: d.th.muted, Italic: true},
+			NumberStyle:     core.Style{Fg: d.th.yellow},
+			Padding:         core.Symmetric(0, 1),
+		},
+		OnLink: func(url string) { d.setStatus("link · " + url) },
+	}
+}
+
 func (d *demo) messageHeight(index, width int) int {
 	s := d.sessions[d.active]
 	if index < 0 || index >= len(s.messages) {
 		return 0
 	}
 	textWidth := max(1, width-2)
-	lines := len(textutil.Wrap(s.messages[index].text, textWidth, textutil.WrapWord))
+	lines := 0
+	if s.messages[index].role == "assistant" {
+		lines = widgets.MarkdownHeight(s.messages[index].text, textWidth, d.markdownOptions())
+	} else {
+		lines = len(textutil.Wrap(s.messages[index].text, textWidth, textutil.WrapWord))
+	}
 	return 1 + lines + 1
 }
 
@@ -458,13 +487,20 @@ func (d *demo) buildMessage(index int) *core.Node {
 		Text:  strings.ToUpper(msg.role),
 		Style: core.Style{Fg: roleColor, Bold: true},
 	})
-	body := widgets.NewText(fmt.Sprintf("message.%d.body", index), widgets.TextOptions{
-		Text:  msg.text,
-		Style: core.Style{Fg: d.th.text},
-		Wrap:  textutil.WrapWord,
-	})
 	card.Node.AddChild(role.Node)
-	card.Node.AddChild(body.Node)
+	if msg.role == "assistant" {
+		mdOpts := d.markdownOptions()
+		mdOpts.Text = msg.text
+		md := widgets.NewMarkdown(fmt.Sprintf("message.%d.body", index), mdOpts)
+		card.Node.AddChild(md.Node)
+	} else {
+		body := widgets.NewText(fmt.Sprintf("message.%d.body", index), widgets.TextOptions{
+			Text:  msg.text,
+			Style: core.Style{Fg: d.th.text},
+			Wrap:  textutil.WrapWord,
+		})
+		card.Node.AddChild(body.Node)
+	}
 	wrap.AddChild(card.Node)
 	return wrap
 }
@@ -508,7 +544,7 @@ func (d *demo) send(text string) {
 	s.messages = append(s.messages, message{role: "user", text: text})
 	s.messages = append(s.messages, message{
 		role: "assistant",
-		text: "Echo from the local demo: " + text + "\n\nThis row is a retained renderable. Hover it, click it, and it opens a dialog. The transcript scrolls with the wheel; the palette is one command away.",
+		text: "Echo from the local demo: " + strings.ReplaceAll(text, "\n", " ") + "\n\nThis row is a **retained renderable**. Hover it, click it, and it opens a dialog. The transcript scrolls with the wheel; the palette is one command away.\n\n- `widgets.Markdown` renders this body\n- links are clickable in the status bar\n\n> Try clicking a link or pressing `Ctrl+P`.",
 	})
 	d.composer.SetValue("")
 	d.list.SetCount(len(s.messages))
@@ -609,12 +645,19 @@ func (d *demo) openMessage(index int) {
 		StickyBottom:  false,
 	})
 	scroll.Node.Style.Height = core.Px(10)
-	body := widgets.NewText("message.detail.body", widgets.TextOptions{
-		Text:  msg.text,
-		Style: core.Style{Fg: d.th.text},
-		Wrap:  textutil.WrapWord,
-	})
-	scroll.Content.AddChild(body.Node)
+	var body *core.Node
+	if msg.role == "assistant" {
+		mdOpts := d.markdownOptions()
+		mdOpts.Text = msg.text
+		body = widgets.NewMarkdown("message.detail.body", mdOpts).Node
+	} else {
+		body = widgets.NewText("message.detail.body", widgets.TextOptions{
+			Text:  msg.text,
+			Style: core.Style{Fg: d.th.text},
+			Wrap:  textutil.WrapWord,
+		}).Node
+	}
+	scroll.Content.AddChild(body)
 	dlg.Body.AddChild(scroll.Node)
 	hint := widgets.NewText("message.detail.hint", widgets.TextOptions{
 		Text:  "esc close · click outside · wheel scroll",

@@ -121,6 +121,15 @@ func (a *App) Focused() *core.Node {
 	return a.focus
 }
 
+// LinkAt returns the hyperlink metadata stored on the last rendered cell at
+// (x, y), or "" when the cell has no link.
+func (a *App) LinkAt(x, y int) string {
+	if a.buf == nil {
+		return ""
+	}
+	return a.buf.LinkAt(x, y)
+}
+
 func (a *App) Ready() <-chan struct{} {
 	return a.ready
 }

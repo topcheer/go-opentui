@@ -10,7 +10,7 @@ This is the working plan for turning the MVP into the interaction layer for ggco
 
 ## Phase 1 — library parity for the shell
 
-### P1-1 Markdown and code blocks (high)
+### P1-1 Markdown and code blocks (done)
 
 Goal: assistant messages and tool output stop being plain text.
 
@@ -30,6 +30,8 @@ Acceptance:
 - `go test -race ./...`, `go vet ./...`, race, demo smoke.
 
 Likely files: `widgets/markdown.go`, `widgets/codeblock.go`, `widgets/markdown_test.go`, `examples/chat/main.go`, `textutil/`.
+
+Status: done. `widgets.Markdown`, `widgets.CodeBlock`, `widgets.MarkdownHeight`, shared rich-line layout and link click routing are implemented; demo assistant messages render Markdown and clicking a link updates the status bar.
 
 ### P1-2 Selection and clipboard (high)
 

@@ -71,6 +71,41 @@ func TestMouseClickAndHover(t *testing.T) {
 	}
 }
 
+func TestMarkdownLinkClickThroughApp(t *testing.T) {
+	sim := tcell.NewSimulationScreen("UTF-8")
+	if err := sim.Init(); err != nil {
+		t.Fatal(err)
+	}
+	sim.SetSize(40, 8)
+	defer sim.Fini()
+
+	a := New(Options{Screen: sim})
+	opened := ""
+	md := widgets.NewMarkdown("md", widgets.MarkdownOptions{
+		Text:   "# Docs\n\nOpen [the docs](https://example.dev) now",
+		OnLink: func(u string) { opened = u },
+	})
+	a.root.AddChild(md.Node)
+	a.render()
+	x, y := -1, -1
+	for yy := 0; yy < 8 && x < 0; yy++ {
+		for xx := 0; xx < 40; xx++ {
+			if a.LinkAt(xx, yy) == "https://example.dev" {
+				x, y = xx, yy
+				break
+			}
+		}
+	}
+	if x < 0 {
+		t.Fatal("rendered buffer has no link metadata")
+	}
+	a.handleMouse(tcell.NewEventMouse(x, y, tcell.Button1, 0))
+	a.handleMouse(tcell.NewEventMouse(x, y, tcell.ButtonNone, 0))
+	if opened != "https://example.dev" {
+		t.Fatalf("opened %q", opened)
+	}
+}
+
 func TestKeyRoutingToFocusAndKeymap(t *testing.T) {
 	sim := tcell.NewSimulationScreen("UTF-8")
 	if err := sim.Init(); err != nil {

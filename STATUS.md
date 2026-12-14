@@ -11,8 +11,8 @@ Git: initialized, **no commits yet**; all files are untracked.
 
 - Feasibility is validated: a retained renderable tree on tcell reproduces the opencode/OpenTUI interaction model (per-node hit testing, hover, clicks, wheel, dialogs, shared keyboard/mouse commands).
 - The library MVP and an interactive demo exist and pass the test suite.
-- Phase 1 has started: `VirtualList` and `Textarea` are implemented and wired into the demo.
-- Next blockers for ggcode parity: Markdown/code/diff rendering, text selection/copy, and routing/focus-stack abstractions. See `ROADMAP.md`.
+- Phase 1 is in progress: `VirtualList`, `Textarea`, and now `Markdown` + `CodeBlock` are implemented and wired into the demo.
+- Next blockers for ggcode parity: text selection/copy, incremental `VirtualList` heights, and routing/focus-stack abstractions. See `ROADMAP.md`.
 
 ## Verification (current tree)
 
@@ -69,6 +69,7 @@ Keys in the demo: `Ctrl+P` palette, `Ctrl+N` new session, `Ctrl+L` clear, `Ctrl+
 - Mouse state machine: down/up/click, double-click count, hover enter/leave along old/new paths, wheel, drag button state, scrollbar drag support via widgets.
 - Focus/Tab traversal, cursor placement, overlay layer, per-application keymap.
 - `App.Post` for UI-thread mutations; `RequestRender` coalescing.
+- `App.LinkAt(x, y)` returns hyperlink metadata from the last rendered cell buffer.
 
 ### Widgets (`widgets/`)
 
@@ -82,6 +83,10 @@ Keys in the demo: `Ctrl+P` palette, `Ctrl+N` new session, `Ctrl+L` clear, `Ctrl+
 - `Dialog`: full-screen backdrop, centered card, close button, Esc/backdrop close, footer/header/body.
 - `VirtualList`: variable-height items, only visible rows built, sticky bottom, wheel, draggable scrollbar, `ScrollToIndex`, `Reload` for content replacement.
 - `Textarea`: multi-line editor, min/max visible lines, horizontal scroll, Enter policy (`EnterSubmits`), `Ctrl+J` newline, submit/cancel, dynamic height.
+- `Markdown`: block parser (headings, paragraphs, bullet/ordered lists, blockquotes, fenced code blocks, horizontal rules), inline spans (`**bold**`, `*italic*`, `` `code` ``, links, autolinks, bare URLs, escapes), CJK word/char wrapping, `HeightFor(width)` / `MarkdownHeight` for virtualization, clickable links through `OnLink` + buffer link metadata.
+- `CodeBlock`: language label, background fill, optional line numbers, tabs expansion, char wrapping or truncation, simple keyword/string/comment/number token coloring, `HeightFor(width)`.
+
+- Demo (`examples/chat/`) renders assistant messages with `Markdown` and a shared `markdownOptions` theme; `messageHeight` uses `MarkdownHeight` so virtual rows match rendered heights. Clicking a link sets the status bar.
 
 ### Demo (`examples/chat/`)
 
@@ -95,14 +100,14 @@ Keys in the demo: `Ctrl+P` palette, `Ctrl+N` new session, `Ctrl+L` clear, `Ctrl+
 - `layout`: row/column, grow, justify/align, percent/min/max, absolute, margin, space-between.
 - `textutil`: widths, word/char wrapping, truncation.
 - `keymap`: binding/dispatch and key string normalization.
-- `widgets`: input editing, select hover/click/disabled, scrollbox offsets/sticky/clamp, virtual list visible ranges/sticky/reload, textarea editing/submit/vertical movement/height clamp.
-- `opentui`: render text, mouse click+hover, key routing/focus/keymap, full run loop with a simulation screen.
+- `widgets`: input editing, select hover/click/disabled, scrollbox offsets/sticky/clamp, virtual list visible ranges/sticky/reload, textarea editing/submit/vertical movement/height clamp, markdown block/inline parsing/CJK wrapping/links/height parity, codeblock label/numbers/wrapping/highlight/truncate.
+- `opentui`: render text, mouse click+hover, key routing/focus/keymap, markdown link click through the app with buffer link metadata, full run loop with a simulation screen.
 
 ## Known gaps
 
 ### Priority 1 — blocks ggcode shell parity
 
-1. **Rich text rendering is missing.** Assistant messages are plain text. No Markdown, fenced code blocks, diff viewer, line numbers, or tables.
+1. **Diff/table/line-number widgets are missing.** Markdown/code blocks are done, but there is no standalone diff viewer, column table widget, or reusable line-number gutter component yet.
 2. **Text selection/copy is missing.** Mouse capture is all-motion; there is no drag selection, no copy-on-select, no keyboard selection. Workaround: run the demo with `-mouse=false`.
 3. **No router/panel/focus stack.** Navigation lives in demo application state; dialogs restore focus manually through `OnClose`; panels are not a library abstraction.
 4. **VirtualList append is O(n).** Every count/width change recomputes all row heights in `recompute`; acceptable for the demo, not for very long sessions. Heights are also computed eagerly, even if only a few rows are visible.
@@ -128,16 +133,16 @@ Keys in the demo: `Ctrl+P` palette, `Ctrl+N` new session, `Ctrl+L` clear, `Ctrl+
 
 ## Repository state / handoff notes
 
-- `git init` has been run but there are **no commits** and no remote. The next owner should inspect `git status`, decide the first commit, and set the remote/module path if it differs (`github.com/topcheer/go-opentui` is an assumption).
+- `git init` was run and the MVP baseline is committed (`ea52218 chore: import go-opentui MVP baseline`). There is no remote yet; the module path `github.com/topcheer/go-opentui` is still an assumption to confirm before publishing.
 - The repo was created beside `ggcode`: `/Volumes/new/ggai/go-opentui`. No changes have been made to the ggcode repository.
 - tcell is the only third-party runtime dependency (plus `rivo/uniseg` for widths). Keep it CGO-free.
 
 ## Immediate next actions
 
-1. Implement `widgets.Markdown` + `widgets.CodeBlock` and use them for assistant messages (`ROADMAP.md` P1-1).
-2. Implement buffer-level text selection + OSC52 copy (`P1-2`).
-3. Optimize `VirtualList` append/height caching (`P1-3`) before porting real session histories.
+1. Implement buffer-level text selection + OSC52 copy (`P1-2`).
+2. Optimize `VirtualList` append/height caching (`P1-3`) before porting real session histories.
+3. Add Textarea soft wrap (`P1-4`).
 4. Add router/panel stack + focus stack (`P1-5`).
-5. Start the ggcode `internal/tui2` shell spike (`P2-1`) after Markdown and selection land.
+5. Add Diff/TextTable/LineNumber widgets (`P1-7`), then start the ggcode `internal/tui2` shell spike (`P2-1`).
 
 Detailed task scopes, acceptance criteria and ordering are in `ROADMAP.md`.

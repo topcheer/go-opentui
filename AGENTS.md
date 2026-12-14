@@ -77,7 +77,8 @@ done
 
 ## Known traps
 
-- `VirtualList` rebuilds heights whenever its width or count changes. Its `HeightFor` must exactly match what the row renderer produces; otherwise rows clip or leave gaps. The demo duplicates the body wrap calculation in `messageHeight`.
+- `VirtualList` rebuilds heights whenever its width or count changes. Its `HeightFor` must exactly match what the row renderer produces; otherwise rows clip or leave gaps. For Markdown bodies use `widgets.MarkdownHeight(text, bodyWidth, opts)` with the same options passed to `NewMarkdown` (layout-affecting code padding/label/line-number settings included).
+- `Markdown` caches layout by text+width; after mutating style/code fields directly call `Invalidate()`. `SetText` invalidates automatically.
 - `VirtualList.OnLayout` adds/removes row children, which marks the tree dirty and can cause one extra frame. This is expected today.
 - `Textarea` does not soft-wrap. Long lines scroll horizontally. `EnterSubmits` plus `Ctrl+J` is the portable newline path; Shift+Enter only works where the terminal reports it.
 - `Select` inside a dialog is not scrollable yet; long command lists overflow their card.
