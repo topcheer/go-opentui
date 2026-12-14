@@ -41,11 +41,11 @@ This repository is an MVP / foundation, not a finished OpenTUI port. What works 
 | Renderable tree, hit test, clipping | done |
 | Flex layout subset | done |
 | Mouse dispatch + hover + click + wheel | done |
-| ScrollBox + scrollbar drag + sticky bottom | done |
+| ScrollBox + scrollbar drag + sticky bottom | done, + ScrollBy for keyboard scrolling |
 | VirtualList (variable heights, visible-only rows) | done, incremental append + per-width caches + Refresh/ScrollBy |
 | Textarea (multi-line, grow to max lines) | done, soft wrap + NoWrap |
-| Input/select/button/card/dialog | done |
-| Keymap + focus + Tab | done |
+| Input/select/button/card/dialog | done, focusable keyboard buttons + scrollable dialog bodies |
+| Keymap + focus + Tab | done, app-bindable Tab/Shift+Tab + Alt shortcuts |
 | tcell backend + simulation tests | done |
 | Markdown / code rendering | done |
 | Diff / table / standalone line numbers / usage meter | done |
@@ -56,6 +56,7 @@ This repository is an MVP / foundation, not a finished OpenTUI port. What works 
 | Images (sixel/kitty graphics) | planned |
 | Full Yoga parity | planned |
 | Router / panel / focus stack | done |
+| Resize observer + Size() | done |
 
 ## Architecture
 
