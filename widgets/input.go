@@ -1,6 +1,8 @@
 package widgets
 
 import (
+	"strings"
+
 	"github.com/topcheer/go-opentui/core"
 	"github.com/topcheer/go-opentui/textutil"
 )
@@ -14,6 +16,8 @@ type InputOptions struct {
 	OnChange    func(string)
 	OnSubmit    func(string)
 	OnCancel    func()
+	// Mask replaces every visible rune with this character (for secrets).
+	Mask rune
 }
 
 type Input struct {
@@ -25,6 +29,7 @@ type Input struct {
 	OnChange    func(string)
 	OnSubmit    func(string)
 	OnCancel    func()
+	Mask        rune
 
 	value  []rune
 	cursor int
@@ -41,6 +46,7 @@ func NewInput(id string, opts InputOptions) *Input {
 		OnChange:    opts.OnChange,
 		OnSubmit:    opts.OnSubmit,
 		OnCancel:    opts.OnCancel,
+		Mask:        opts.Mask,
 	}
 	in.Node.Style.Height = core.Px(1)
 	in.Node.Focusable = true
@@ -59,6 +65,19 @@ func (in *Input) Value() string {
 	return string(in.value)
 }
 
+// displayText applies the optional secret mask while preserving rune widths.
+func (in *Input) displayText(s string) string {
+	if in.Mask == 0 {
+		return s
+	}
+	return strings.Map(func(r rune) rune {
+		if textutil.RuneWidth(r) <= 0 {
+			return r
+		}
+		return in.Mask
+	}, s)
+}
+
 func (in *Input) SetValue(s string) {
 	in.value = []rune(s)
 	in.cursor = len(in.value)
@@ -72,7 +91,7 @@ func (in *Input) SetCursor(index int) {
 }
 
 func (in *Input) measure(n *core.Node, availW int) (int, int) {
-	w := textutil.Width(string(in.value)) + 1
+	w := textutil.Width(in.displayText(string(in.value))) + 1
 	if in.Placeholder != "" {
 		w = max(w, textutil.Width(in.Placeholder)+1)
 	}
@@ -104,7 +123,7 @@ func (in *Input) draw(n *core.Node, ctx *core.DrawContext) {
 	}
 	in.ensureScroll(inner.W)
 	clip := ctx.WithClip(inner)
-	prefix := string(in.value[:in.cursor])
+	prefix := in.displayText(string(in.value[:in.cursor]))
 	prefixW := textutil.Width(prefix)
 	x := inner.X - in.scroll
 	clip.Text(x, inner.Y, prefix, st, "")
@@ -113,8 +132,8 @@ func (in *Input) draw(n *core.Node, ctx *core.DrawContext) {
 		curSt = core.Style{Reverse: true}
 	}
 	if in.cursor < len(in.value) {
-		clip.Text(x+prefixW, inner.Y, string(in.value[in.cursor]), curSt, "")
-		suffix := string(in.value[in.cursor+1:])
+		clip.Text(x+prefixW, inner.Y, in.displayText(string(in.value[in.cursor])), curSt, "")
+		suffix := in.displayText(string(in.value[in.cursor+1:]))
 		if suffix != "" {
 			clip.Text(x+prefixW+textutil.RuneWidth(in.value[in.cursor]), inner.Y, suffix, st, "")
 		}
@@ -127,7 +146,7 @@ func (in *Input) ensureScroll(width int) {
 	if width <= 0 {
 		return
 	}
-	prefixW := textutil.Width(string(in.value[:in.cursor]))
+	prefixW := textutil.Width(in.displayText(string(in.value[:in.cursor])))
 	if prefixW-in.scroll >= width {
 		in.scroll = prefixW - width + 1
 	}
@@ -145,7 +164,7 @@ func (in *Input) cursorPos(n *core.Node) (int, int, bool) {
 		return 0, 0, false
 	}
 	in.ensureScroll(inner.W)
-	x := inner.X - in.scroll + textutil.Width(string(in.value[:in.cursor]))
+	x := inner.X - in.scroll + textutil.Width(in.displayText(string(in.value[:in.cursor])))
 	x = clamp(x, inner.X, inner.Right()-1)
 	return x, inner.Y, true
 }

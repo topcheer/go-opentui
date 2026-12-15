@@ -103,3 +103,16 @@ func TestInputWordDeleteShortcuts(t *testing.T) {
 		t.Fatalf("Ctrl+Delete = %q want empty", in.Value())
 	}
 }
+
+func TestInputSecretMaskPreservesValue(t *testing.T) {
+	in := NewInput("secret", InputOptions{Value: "xoxb-secret", Mask: '•'})
+	if in.Value() != "xoxb-secret" {
+		t.Fatalf("value changed: %q", in.Value())
+	}
+	if got := in.displayText(in.Value()); got != "•••••••••••" {
+		t.Fatalf("masked display = %q", got)
+	}
+	if got := in.displayText(""); got != "" {
+		t.Fatalf("empty mask = %q", got)
+	}
+}
