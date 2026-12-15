@@ -114,3 +114,35 @@ func TestDiffSetTextAndTruncate(t *testing.T) {
 		t.Fatalf("height %d", d.HeightFor(12))
 	}
 }
+
+func TestDiffLineNumbersTrackHunks(t *testing.T) {
+	text := "@@ -10,3 +20,3 @@\n context\n-old\n+new\n"
+	d := NewDiff("diff", DiffOptions{Text: text, LineNumbers: true, LineNumberStyle: core.Style{Fg: core.Palette(245)}})
+	lines := d.lines(80)
+	if len(lines) != 4 {
+		t.Fatalf("lines %d", len(lines))
+	}
+	want := []string{
+		"          @@ -10,3 +20,3 @@",
+		"  10   20  context",
+		"  11      -old",
+		"       21 +new",
+	}
+	for i, w := range want {
+		if got := codeLineText(lines[i]); got != w {
+			t.Fatalf("line %d = %q want %q", i, got, w)
+		}
+	}
+	// Wrapped continuation lines keep the gutter aligned.
+	d.Wrap = true
+	d.Invalidate()
+	wrapped := d.lines(20)
+	if len(wrapped) < 4 {
+		t.Fatalf("expected wrapping, got %d", len(wrapped))
+	}
+	for _, l := range wrapped[1:] {
+		if got := codeLineText(l); got != "" && got[0] != ' ' {
+			t.Fatalf("wrapped line lost gutter: %q", got)
+		}
+	}
+}

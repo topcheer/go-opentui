@@ -1,6 +1,8 @@
 package widgets
 
 import (
+	"fmt"
+	"strconv"
 	"strings"
 
 	"github.com/topcheer/go-opentui/core"
@@ -10,15 +12,19 @@ import (
 // back to sensible derivations of Style: additions green, deletions red, hunk
 // headers accent bold, file headers bold, metadata dim.
 type DiffOptions struct {
-	Text      string
-	Style     core.Style
-	AddStyle  core.Style
-	DelStyle  core.Style
-	HunkStyle core.Style
-	FileStyle core.Style
-	MetaStyle core.Style
-	Wrap      bool
-	Padding   core.Insets
+	Text            string
+	Style           core.Style
+	AddStyle        core.Style
+	DelStyle        core.Style
+	HunkStyle       core.Style
+	FileStyle       core.Style
+	MetaStyle       core.Style
+	LineNumberStyle core.Style
+	Wrap            bool
+	// LineNumbers prepends an aligned old/new line-number gutter. Unified
+	// diff hunks carry both numbers; file metadata rows get a blank gutter.
+	LineNumbers bool
+	Padding     core.Insets
 }
 
 // Diff renders unified diff text with per-line coloring and hunk headers. It
@@ -26,15 +32,17 @@ type DiffOptions struct {
 type Diff struct {
 	Node *core.Node
 
-	Text      string
-	Style     core.Style
-	AddStyle  core.Style
-	DelStyle  core.Style
-	HunkStyle core.Style
-	FileStyle core.Style
-	MetaStyle core.Style
-	Wrap      bool
-	Padding   core.Insets
+	Text            string
+	Style           core.Style
+	AddStyle        core.Style
+	DelStyle        core.Style
+	HunkStyle       core.Style
+	FileStyle       core.Style
+	MetaStyle       core.Style
+	Wrap            bool
+	Padding         core.Insets
+	LineNumberStyle core.Style
+	LineNumbers     bool
 
 	cacheW    int
 	cacheText string
@@ -44,16 +52,18 @@ type Diff struct {
 
 func NewDiff(id string, opts DiffOptions) *Diff {
 	d := &Diff{
-		Node:      core.NewNode(id),
-		Text:      opts.Text,
-		Style:     opts.Style,
-		AddStyle:  opts.AddStyle,
-		DelStyle:  opts.DelStyle,
-		HunkStyle: opts.HunkStyle,
-		FileStyle: opts.FileStyle,
-		MetaStyle: opts.MetaStyle,
-		Wrap:      opts.Wrap,
-		Padding:   opts.Padding,
+		Node:            core.NewNode(id),
+		Text:            opts.Text,
+		Style:           opts.Style,
+		AddStyle:        opts.AddStyle,
+		DelStyle:        opts.DelStyle,
+		HunkStyle:       opts.HunkStyle,
+		FileStyle:       opts.FileStyle,
+		MetaStyle:       opts.MetaStyle,
+		Wrap:            opts.Wrap,
+		Padding:         opts.Padding,
+		LineNumberStyle: opts.LineNumberStyle,
+		LineNumbers:     opts.LineNumbers,
 	}
 	d.Node.MeasureFunc = d.measure
 	d.Node.DrawFunc = d.draw
@@ -80,15 +90,17 @@ func (d *Diff) Invalidate() {
 
 func (d *Diff) options() DiffOptions {
 	return DiffOptions{
-		Text:      d.Text,
-		Style:     d.Style,
-		AddStyle:  d.AddStyle,
-		DelStyle:  d.DelStyle,
-		HunkStyle: d.HunkStyle,
-		FileStyle: d.FileStyle,
-		MetaStyle: d.MetaStyle,
-		Wrap:      d.Wrap,
-		Padding:   d.Padding,
+		Text:            d.Text,
+		Style:           d.Style,
+		AddStyle:        d.AddStyle,
+		DelStyle:        d.DelStyle,
+		HunkStyle:       d.HunkStyle,
+		FileStyle:       d.FileStyle,
+		MetaStyle:       d.MetaStyle,
+		Wrap:            d.Wrap,
+		Padding:         d.Padding,
+		LineNumberStyle: d.LineNumberStyle,
+		LineNumbers:     d.LineNumbers,
 	}
 }
 
@@ -217,6 +229,7 @@ func layoutDiff(opts DiffOptions, width int) []richLine {
 	rawLines := strings.Split(text, "\n")
 
 	inHunk := false
+	oldNo, newNo := 0, 0
 	var out []richLine
 	for _, raw := range rawLines {
 		kind := diffContext
@@ -227,6 +240,9 @@ func layoutDiff(opts DiffOptions, width int) []richLine {
 		case strings.HasPrefix(raw, "@@"):
 			inHunk = true
 			kind = diffHunk
+			if o, n, ok := parseHunkLine(raw); ok {
+				oldNo, newNo = o, n
+			}
 		case !inHunk && (strings.HasPrefix(raw, "+++ ") || strings.HasPrefix(raw, "--- ")):
 			kind = diffFile
 		case !inHunk && isDiffMetaLine(raw):
@@ -239,19 +255,47 @@ func layoutDiff(opts DiffOptions, width int) []richLine {
 			kind = diffContext
 		}
 		st := diffLineStyle(opts, kind)
-		glyphs := glyphsFromText(raw, st, "")
+		var glyphs []richGlyph
+		if opts.LineNumbers {
+			gutter := strings.Repeat(" ", diffGutterWidth)
+			if kind == diffContext || kind == diffAdd || kind == diffDel {
+				o, n := "", ""
+				if kind == diffContext || kind == diffDel {
+					o = strconv.Itoa(oldNo)
+				}
+				if kind == diffContext || kind == diffAdd {
+					n = strconv.Itoa(newNo)
+				}
+				gutter = fmt.Sprintf("%4s %4s ", o, n)
+			}
+			glyphs = append(glyphs, glyphsFromText(gutter, diffLineNumberStyle(opts), "")...)
+		}
+		glyphs = append(glyphs, glyphsFromText(raw, st, "")...)
 		var chunks [][]richGlyph
 		if opts.Wrap {
 			chunks = wrapGlyphsChar(glyphs, width)
 		} else {
 			chunks = [][]richGlyph{truncateGlyphs(glyphs, width, st)}
 		}
-		for _, chunk := range chunks {
+		for i, chunk := range chunks {
 			line := richLine{Glyphs: chunk}
+			if opts.LineNumbers && i > 0 {
+				indent := glyphsFromText(strings.Repeat(" ", diffGutterWidth), diffLineNumberStyle(opts), "")
+				line.Glyphs = append(indent, line.Glyphs...)
+			}
 			if !st.Bg.IsDefault() {
 				line.Bg = st.Bg
 			}
 			out = append(out, line)
+		}
+		switch kind {
+		case diffContext:
+			oldNo++
+			newNo++
+		case diffAdd:
+			newNo++
+		case diffDel:
+			oldNo++
 		}
 	}
 	if len(out) == 0 {
@@ -271,4 +315,38 @@ func isDiffMetaLine(s string) bool {
 		}
 	}
 	return false
+}
+
+const diffGutterWidth = 10
+
+func diffLineNumberStyle(opts DiffOptions) core.Style {
+	if styleSet(opts.LineNumberStyle) {
+		return opts.LineNumberStyle
+	}
+	st := opts.Style
+	st.Dim = true
+	return st
+}
+
+// parseHunkLine extracts the first old/new line numbers from a unified diff
+// hunk header such as "@@ -12,3 +12,4 @@ func example() {".
+func parseHunkLine(s string) (old, new int, ok bool) {
+	if !strings.HasPrefix(s, "@@") {
+		return 0, 0, false
+	}
+	fields := strings.Fields(s)
+	if len(fields) < 3 {
+		return 0, 0, false
+	}
+	parse := func(part string) (int, bool) {
+		part = strings.TrimPrefix(strings.TrimPrefix(part, "-"), "+")
+		if i := strings.IndexByte(part, ','); i >= 0 {
+			part = part[:i]
+		}
+		n, err := strconv.Atoi(part)
+		return n, err == nil
+	}
+	o, ok1 := parse(fields[1])
+	n, ok2 := parse(fields[2])
+	return o, n, ok1 && ok2
 }
