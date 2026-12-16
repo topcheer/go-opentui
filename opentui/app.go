@@ -87,6 +87,8 @@ type App struct {
 	imageDraws     []core.ImageDraw
 	imageSignature string
 	imageDrawn     bool
+	imagePlan      *imageproto.Plan
+	imagePlanUsed  imageproto.Plan
 }
 
 func New(opts Options) *App {
@@ -811,17 +813,29 @@ func (a *App) render() {
 	a.overlay.ClearDirty()
 }
 
+// SetImagePlan overrides automatic protocol detection for image flushing.
+// Call it before Run (or before the first render with images). Passing a
+// HalfBlock plan forces the caller's cell fallback even on a capable TTY.
+func (a *App) SetImagePlan(plan imageproto.Plan) {
+	if a == nil {
+		return
+	}
+	a.imagePlan = &plan
+}
+
 // flushImages pushes the native image draws collected during the render pass
-// to the terminal after screen.Show(). Only protocols that are actually
-// implemented and have a TTY are used; otherwise the caller's cell fallback
-// remains in charge.
+// to the terminal after screen.Show(). Only protocols with a working encoder
+// and a TTY are used; otherwise the caller's cell fallback remains in charge.
 func (a *App) flushImages() {
 	if a == nil || a.screen == nil {
 		return
 	}
 	tty, ok := a.screen.Tty()
-	proto := imageproto.Detect(os.Getenv, ok)
-	if !ok || !proto.Native() {
+	plan := imageproto.DetectRuntime(os.Getenv, ok)
+	if a.imagePlan != nil {
+		plan = *a.imagePlan
+	}
+	if !ok || !plan.Protocol.Native() {
 		if a.imageDrawn {
 			a.clearImages()
 		}
@@ -837,30 +851,66 @@ func (a *App) flushImages() {
 	if a.imageDrawn && sig == a.imageSignature {
 		return
 	}
-	if a.imageDrawn {
-		_, _ = tty.Write(imageproto.DeleteAll())
+	if a.imageDrawn && plan.Protocol == imageproto.Kitty {
+		seq := imageproto.DeleteAll()
+		if plan.TmuxPassthrough {
+			seq = imageproto.WrapTmux(seq)
+		}
+		_, _ = tty.Write(seq)
+	}
+	cellW, cellH := 8, 16
+	if plan.Protocol == imageproto.Sixel {
+		if ws, err := tty.WindowSize(); err == nil {
+			if cw, ch := ws.CellDimensions(); cw > 0 && ch > 0 {
+				cellW, cellH = cw, ch
+			}
+		}
 	}
 	for _, d := range a.imageDraws {
 		if d.Bounds.W <= 0 || d.Bounds.H <= 0 || len(d.Data) == 0 {
 			continue
 		}
+		var payload []byte
+		switch plan.Protocol {
+		case imageproto.Kitty:
+			payload = imageproto.EncodeKitty(d.Data, d.Bounds.W, d.Bounds.H, imageproto.KittyID(d.ID))
+		case imageproto.ITerm2:
+			payload = imageproto.EncodeITerm2(d.Data, d.Bounds.W, d.Bounds.H, d.ID)
+		case imageproto.Sixel:
+			seq, err := imageproto.EncodeSixel(d.Data, d.Bounds.W*cellW, d.Bounds.H*cellH)
+			if err != nil {
+				continue
+			}
+			payload = seq
+		default:
+			continue
+		}
 		var buf bytes.Buffer
 		buf.Write(imageproto.MoveTo(d.Bounds.X, d.Bounds.Y))
-		buf.Write(imageproto.EncodeKitty(d.Data, d.Bounds.W, d.Bounds.H, imageproto.KittyID(d.ID)))
+		buf.Write(payload)
+		out := buf.Bytes()
+		if plan.TmuxPassthrough {
+			out = imageproto.WrapTmux(out)
+		}
 		a.screen.LockRegion(d.Bounds.X, d.Bounds.Y, d.Bounds.W, d.Bounds.H, true)
-		_, _ = tty.Write(buf.Bytes())
+		_, _ = tty.Write(out)
 		a.screen.LockRegion(d.Bounds.X, d.Bounds.Y, d.Bounds.W, d.Bounds.H, false)
 	}
 	a.imageDrawn = true
 	a.imageSignature = sig
+	a.imagePlanUsed = plan
 }
 
 func (a *App) clearImages() {
 	if a == nil || a.screen == nil || !a.imageDrawn {
 		return
 	}
-	if tty, ok := a.screen.Tty(); ok {
-		_, _ = tty.Write(imageproto.DeleteAll())
+	if tty, ok := a.screen.Tty(); ok && a.imagePlanUsed.Protocol == imageproto.Kitty {
+		seq := imageproto.DeleteAll()
+		if a.imagePlanUsed.TmuxPassthrough {
+			seq = imageproto.WrapTmux(seq)
+		}
+		_, _ = tty.Write(seq)
 	}
 	a.imageDrawn = false
 	a.imageSignature = ""

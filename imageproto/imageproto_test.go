@@ -3,6 +3,9 @@ package imageproto
 import (
 	"bytes"
 	"encoding/base64"
+	"image"
+	"image/color"
+	"image/png"
 	"strings"
 	"testing"
 )
@@ -95,5 +98,120 @@ func TestMoveAndDeleteSequences(t *testing.T) {
 	}
 	if got := string(DeleteAll()); got != "\x1b_Ga=d,d=A\x1b\\" {
 		t.Fatalf("DeleteAll = %q", got)
+	}
+}
+
+func TestDetectPlanOverridesAndTmux(t *testing.T) {
+	cases := []struct {
+		name string
+		env  map[string]string
+		tmux TmuxInfo
+		want Plan
+	}{
+		{
+			name: "env override kitty",
+			env:  map[string]string{"TERM": "xterm-256color", "GGCODE_IMAGE_PROTOCOL": "kitty"},
+			want: Plan{Protocol: Kitty},
+		},
+		{
+			name: "env override halfblock wins",
+			env:  map[string]string{"TERM": "xterm-kitty", "GGCODE_IMAGE_PROTOCOL": "halfblock"},
+			want: Plan{Protocol: HalfBlock},
+		},
+		{
+			name: "tmux passthrough off blocks kitty",
+			env:  map[string]string{"TERM": "screen-256color", "TMUX": "/tmp/tmux,1,0"},
+			tmux: TmuxInfo{InTmux: true, AllowPassthrough: false, ClientTerm: "xterm-kitty"},
+			want: Plan{Protocol: HalfBlock},
+		},
+		{
+			name: "tmux passthrough on with kitty client",
+			env:  map[string]string{"TERM": "screen-256color", "TMUX": "/tmp/tmux,1,0"},
+			tmux: TmuxInfo{InTmux: true, AllowPassthrough: true, ClientTerm: "xterm-kitty"},
+			want: Plan{Protocol: Kitty, TmuxPassthrough: true},
+		},
+		{
+			name: "tmux passthrough on with unknown client",
+			env:  map[string]string{"TERM": "screen-256color", "TMUX": "/tmp/tmux,1,0"},
+			tmux: TmuxInfo{InTmux: true, AllowPassthrough: true, ClientTerm: "xterm-256color"},
+			want: Plan{Protocol: HalfBlock},
+		},
+		{
+			name: "tmux override iterm2",
+			env:  map[string]string{"TERM": "screen-256color", "TMUX": "/tmp/tmux,1,0", "GGCODE_IMAGE_PROTOCOL": "iterm2"},
+			tmux: TmuxInfo{InTmux: true, AllowPassthrough: true, ClientTerm: "xterm-256color"},
+			want: Plan{Protocol: ITerm2, TmuxPassthrough: true},
+		},
+		{
+			name: "iterm2 session marker",
+			env:  map[string]string{"TERM": "xterm-256color", "ITERM_SESSION_ID": "w0t0p0"},
+			want: Plan{Protocol: ITerm2},
+		},
+		{
+			name: "foot sixel",
+			env:  map[string]string{"TERM": "foot"},
+			want: Plan{Protocol: Sixel},
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got := DetectPlan(envMap(tc.env), true, tc.tmux)
+			if got != tc.want {
+				t.Fatalf("DetectPlan = %+v, want %+v", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestWrapTmux(t *testing.T) {
+	in := []byte("\x1b_Ga=T\x1b\\")
+	got := string(WrapTmux(in))
+	want := "\x1bPtmux;\x1b\x1b_Ga=T\x1b\x1b\\\x1b\\"
+	if got != want {
+		t.Fatalf("WrapTmux = %q, want %q", got, want)
+	}
+}
+
+func TestEncodeITerm2(t *testing.T) {
+	out := EncodeITerm2([]byte("png-bytes"), 10, 4, "../dot file.png")
+	prefix := "\x1b]1337;File=inline=1;width=10;height=4;preserveAspectRatio=1;name=.._dot_file.png;:"
+	if !strings.HasPrefix(string(out), prefix) {
+		t.Fatalf("prefix mismatch: %q", out[:min(len(out), 100)])
+	}
+	if !strings.HasSuffix(string(out), "\x07") {
+		t.Fatalf("missing BEL: %q", out)
+	}
+	payload := string(out[len(prefix) : len(out)-1])
+	if payload != base64.StdEncoding.EncodeToString([]byte("png-bytes")) {
+		t.Fatalf("payload = %q", payload)
+	}
+}
+
+func TestEncodeSixel(t *testing.T) {
+	img := image.NewRGBA(image.Rect(0, 0, 2, 2))
+	img.Set(0, 0, color.RGBA{R: 255, A: 255})
+	img.Set(1, 0, color.RGBA{G: 255, A: 255})
+	img.Set(0, 1, color.RGBA{B: 255, A: 255})
+	img.Set(1, 1, color.RGBA{R: 255, G: 255, B: 255, A: 255})
+	var pngBuf bytes.Buffer
+	if err := png.Encode(&pngBuf, img); err != nil {
+		t.Fatal(err)
+	}
+	out, err := EncodeSixel(pngBuf.Bytes(), 4, 4)
+	if err != nil {
+		t.Fatal(err)
+	}
+	seq := string(out)
+	if !strings.HasPrefix(seq, "\x1bPq\"1;1;4;4") {
+		t.Fatalf("bad sixel header: %q", seq[:min(len(seq), 40)])
+	}
+	if !strings.HasSuffix(seq, "\x1b\\") {
+		t.Fatalf("missing ST terminator")
+	}
+	if !strings.Contains(seq, "#0;2;") || !strings.Contains(seq, "-") {
+		t.Fatalf("sixel missing palette or band separator")
+	}
+	if _, err := EncodeSixel([]byte("not-an-image"), 4, 4); err == nil {
+		t.Fatal("expected decode error for invalid image")
 	}
 }

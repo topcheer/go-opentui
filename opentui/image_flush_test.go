@@ -3,12 +3,16 @@ package opentui
 import (
 	"bytes"
 	"fmt"
+	"image"
+	"image/color"
+	"image/png"
 	"io"
 	"strings"
 	"testing"
 
 	"github.com/gdamore/tcell/v2"
 	"github.com/topcheer/go-opentui/core"
+	"github.com/topcheer/go-opentui/imageproto"
 	"github.com/topcheer/go-opentui/widgets"
 )
 
@@ -102,5 +106,67 @@ func TestAppFlushSkipsNativeWhenNoTTYProtocol(t *testing.T) {
 	a.render()
 	if got := fs.tty.buf.String(); strings.Contains(got, "\x1b_G") {
 		t.Fatalf("unexpected native sequence on fallback terminal: %q", got)
+	}
+}
+
+func kittyTestPNG(t *testing.T) []byte {
+	t.Helper()
+	img := image.NewRGBA(image.Rect(0, 0, 2, 2))
+	img.Set(0, 0, color.RGBA{R: 255, A: 255})
+	img.Set(1, 1, color.RGBA{B: 255, A: 255})
+	var buf bytes.Buffer
+	if err := png.Encode(&buf, img); err != nil {
+		t.Fatal(err)
+	}
+	return buf.Bytes()
+}
+
+func TestAppFlushITerm2WithPlan(t *testing.T) {
+	a, fs := newImageFlushApp(t, map[string]string{"TERM": "xterm-256color", "TMUX": ""})
+	a.SetImagePlan(imageproto.Plan{Protocol: imageproto.ITerm2})
+	img := widgets.NewImage("img.iterm", widgets.ImageOptions{Data: []byte("png-bytes")})
+	img.Node.Style.Width = core.Px(10)
+	img.Node.Style.Height = core.Px(4)
+	a.root.AddChild(img.Node)
+	a.render()
+	got := fs.tty.buf.String()
+	if !strings.Contains(got, "\x1b]1337;File=inline=1;width=10;height=4") {
+		t.Fatalf("missing iTerm2 OSC 1337: %q", got)
+	}
+	if strings.Contains(got, "\x1b_G") {
+		t.Fatalf("unexpected kitty sequence: %q", got)
+	}
+}
+
+func TestAppFlushSixelWithPlan(t *testing.T) {
+	a, fs := newImageFlushApp(t, map[string]string{"TERM": "xterm-256color", "TMUX": ""})
+	a.SetImagePlan(imageproto.Plan{Protocol: imageproto.Sixel})
+	img := widgets.NewImage("img.sixel", widgets.ImageOptions{Data: kittyTestPNG(t)})
+	img.Node.Style.Width = core.Px(10)
+	img.Node.Style.Height = core.Px(4)
+	a.root.AddChild(img.Node)
+	a.render()
+	got := fs.tty.buf.String()
+	if !strings.Contains(got, "\x1bPq\"1;1;80;64") {
+		t.Fatalf("missing sixel output: %q", got[:min(len(got), 120)])
+	}
+}
+
+func TestAppFlushTmuxPassthroughAndCleanup(t *testing.T) {
+	a, fs := newImageFlushApp(t, map[string]string{"TERM": "xterm-256color", "TMUX": "/tmp/tmux,1,0"})
+	a.SetImagePlan(imageproto.Plan{Protocol: imageproto.Kitty, TmuxPassthrough: true})
+	img := widgets.NewImage("img.tmux", widgets.ImageOptions{Data: []byte("png-bytes")})
+	img.Node.Style.Width = core.Px(10)
+	img.Node.Style.Height = core.Px(4)
+	a.root.AddChild(img.Node)
+	a.render()
+	got := fs.tty.buf.String()
+	if !strings.Contains(got, "\x1bPtmux;\x1b\x1b[1;1H") || !strings.Contains(got, "\x1b\x1b_Ga=T,f=100") {
+		t.Fatalf("missing wrapped kitty sequence: %q", got[:min(len(got), 160)])
+	}
+	a.root.RemoveChild(img.Node)
+	a.render()
+	if !strings.Contains(fs.tty.buf.String(), "\x1bPtmux;\x1b\x1b_Ga=d,d=A") {
+		t.Fatalf("missing wrapped delete-all cleanup: %q", fs.tty.buf.String())
 	}
 }
