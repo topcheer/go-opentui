@@ -903,6 +903,22 @@ func (a *App) flushImages() {
 		default:
 			continue
 		}
+		if plan.Protocol == imageproto.ITerm2 {
+			// iTerm2 in the alternate screen can drop an inline image when
+			// the cursor-position CSI and OSC 1337 arrive in the same read.
+			// Send the cursor move first, let the terminal consume it, then
+			// emit the image payload.
+			_, _ = tty.Write(imageproto.MoveTo(x, y))
+			time.Sleep(20 * time.Millisecond)
+			out := payload
+			if plan.TmuxPassthrough {
+				out = imageproto.WrapTmux(out)
+			}
+			a.screen.LockRegion(x, y, cols, rows, true)
+			_, _ = tty.Write(out)
+			a.screen.LockRegion(x, y, cols, rows, false)
+			continue
+		}
 		var buf bytes.Buffer
 		buf.Write(imageproto.MoveTo(x, y))
 		buf.Write(payload)
