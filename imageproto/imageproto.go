@@ -78,12 +78,25 @@ func ProbeTmux(getenv func(string) string) TmuxInfo {
 	if out, err := exec.CommandContext(ctx, "tmux", "display-message", "-p", "#{client_termname}").Output(); err == nil {
 		info.ClientTerm = strings.TrimSpace(string(out))
 	}
-	ctx2, cancel2 := context.WithTimeout(context.Background(), 500*time.Millisecond)
-	defer cancel2()
-	if out, err := exec.CommandContext(ctx2, "tmux", "show-options", "-gv", "allow-passthrough").Output(); err == nil {
-		switch strings.ToLower(strings.TrimSpace(string(out))) {
-		case "on", "all":
+	for _, args := range [][]string{
+		{"show-options", "-gv", "allow-passthrough"},
+		{"show-options", "-pv", "allow-passthrough"},
+	} {
+		ctx2, cancel2 := context.WithTimeout(context.Background(), 500*time.Millisecond)
+		out, err := exec.CommandContext(ctx2, "tmux", args...).Output()
+		cancel2()
+		if err != nil {
+			continue
+		}
+		v := strings.ToLower(strings.TrimSpace(string(out)))
+		if v == "on" || v == "all" {
 			info.AllowPassthrough = true
+			break
+		}
+		if v == "off" {
+			// A pane-level off overrides the global setting; keep probing
+			// only if we have not seen an explicit on.
+			continue
 		}
 	}
 	return info

@@ -88,6 +88,7 @@ type App struct {
 	imageSignature string
 	imageDrawn     bool
 	imagePlan      *imageproto.Plan
+	imageAutoPlan  *imageproto.Plan
 	imagePlanUsed  imageproto.Plan
 }
 
@@ -831,9 +832,18 @@ func (a *App) flushImages() {
 		return
 	}
 	tty, ok := a.screen.Tty()
-	plan := imageproto.DetectRuntime(os.Getenv, ok)
-	if a.imagePlan != nil {
+	var plan imageproto.Plan
+	switch {
+	case a.imagePlan != nil:
 		plan = *a.imagePlan
+	case a.imageAutoPlan != nil:
+		plan = *a.imageAutoPlan
+	default:
+		plan = imageproto.DetectRuntime(os.Getenv, ok)
+		if ok {
+			cached := plan
+			a.imageAutoPlan = &cached
+		}
 	}
 	if !ok || !plan.Protocol.Native() {
 		if a.imageDrawn {
