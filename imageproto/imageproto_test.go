@@ -215,3 +215,18 @@ func TestEncodeSixel(t *testing.T) {
 		t.Fatal("expected decode error for invalid image")
 	}
 }
+
+func TestFitCellsContainAndCenter(t *testing.T) {
+	img := image.NewRGBA(image.Rect(0, 0, 64, 64))
+	var buf bytes.Buffer
+	if err := png.Encode(&buf, img); err != nil {
+		t.Fatal(err)
+	}
+	x, y, cols, rows := FitCells(buf.Bytes(), 0, 0, 48, 8, 8, 16)
+	if x != 16 || y != 0 || cols != 16 || rows != 8 {
+		t.Fatalf("FitCells square = (%d,%d,%d,%d), want (16,0,16,8)", x, y, cols, rows)
+	}
+	if x, y, cols, rows := FitCells([]byte("not-image"), 3, 4, 10, 5, 8, 16); x != 3 || y != 4 || cols != 10 || rows != 5 {
+		t.Fatalf("FitCells invalid = (%d,%d,%d,%d), want original bounds", x, y, cols, rows)
+	}
+}

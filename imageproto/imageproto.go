@@ -10,10 +10,13 @@ import (
 	"fmt"
 	"hash/fnv"
 	"image"
+	"image/draw"
 	_ "image/gif"
 	_ "image/jpeg"
 	_ "image/png"
+	"math"
 	"os/exec"
+	"sort"
 	"strings"
 	"time"
 )
@@ -348,9 +351,54 @@ func sanitizeFileName(name string) string {
 	return b.String()
 }
 
+// FitCells returns the centred cell rectangle (x, y, cols, rows) that fits
+// the image decoded from data inside bounds while preserving aspect ratio,
+// using the terminal's cell pixel dimensions. Invalid or undecodable data
+// returns the original bounds unchanged.
+func FitCells(data []byte, x, y, boundsW, boundsH, cellW, cellH int) (int, int, int, int) {
+	if boundsW <= 0 || boundsH <= 0 {
+		return x, y, boundsW, boundsH
+	}
+	if cellW <= 0 {
+		cellW = 8
+	}
+	if cellH <= 0 {
+		cellH = 16
+	}
+	cfg, _, err := image.DecodeConfig(bytes.NewReader(data))
+	if err != nil || cfg.Width <= 0 || cfg.Height <= 0 {
+		return x, y, boundsW, boundsH
+	}
+	availW := float64(boundsW * cellW)
+	availH := float64(boundsH * cellH)
+	srcAspect := float64(cfg.Width) / float64(cfg.Height)
+	availAspect := availW / availH
+	wPx, hPx := availW, availH
+	if srcAspect > availAspect {
+		hPx = wPx / srcAspect
+	} else {
+		wPx = hPx * srcAspect
+	}
+	cols := int(math.Round(wPx / float64(cellW)))
+	rows := int(math.Round(hPx / float64(cellH)))
+	if cols < 1 {
+		cols = 1
+	}
+	if rows < 1 {
+		rows = 1
+	}
+	if cols > boundsW {
+		cols = boundsW
+	}
+	if rows > boundsH {
+		rows = boundsH
+	}
+	return x + (boundsW-cols)/2, y + (boundsH-rows)/2, cols, rows
+}
+
 // EncodeSixel encodes PNG/JPEG/GIF bytes as a DEC Sixel image scaled with
-// nearest-neighbour sampling to width x height pixels. It uses a fixed
-// 6x6x6 (216-color) palette so the encoder has no external dependencies.
+// bilinear sampling to width x height pixels. Colours are quantised with an
+// adaptive median-cut palette of at most 256 colours.
 func EncodeSixel(data []byte, width, height int) ([]byte, error) {
 	img, _, err := image.Decode(bytes.NewReader(data))
 	if err != nil {
@@ -363,47 +411,63 @@ func EncodeSixel(data []byte, width, height int) ([]byte, error) {
 	if width <= 0 || height <= 0 {
 		return nil, fmt.Errorf("sixel: empty image")
 	}
-	// Guard against accidental huge allocations from a bad caller.
 	if width > 4096 {
 		width = 4096
 	}
 	if height > 4096 {
 		height = 4096
 	}
-	levels := [6]int{0, 51, 102, 153, 204, 255}
-	quant := func(v uint32) int {
-		x := int(v >> 8)
-		return (x*5 + 127) / 255
+	srcBounds := img.Bounds()
+	sw, sh := srcBounds.Dx(), srcBounds.Dy()
+	if sw <= 0 || sh <= 0 {
+		return nil, fmt.Errorf("sixel: empty image")
 	}
-	pix := make([]byte, width*height)
-	src := img.Bounds()
+	rgba := image.NewRGBA(image.Rect(0, 0, sw, sh))
+	draw.Draw(rgba, rgba.Bounds(), img, srcBounds.Min, draw.Src)
+
+	pixels := make([]uint32, width*height)
 	for y := 0; y < height; y++ {
-		sy := src.Min.Y + y*src.Dy()/height
+		fy := (float64(y)+0.5)*float64(sh)/float64(height) - 0.5
 		for x := 0; x < width; x++ {
-			sx := src.Min.X + x*src.Dx()/width
-			r, g, b, _ := img.At(sx, sy).RGBA()
-			pix[y*width+x] = byte(quant(r)*36 + quant(g)*6 + quant(b))
+			fx := (float64(x)+0.5)*float64(sw)/float64(width) - 0.5
+			r, g, b := sampleBilinear(rgba, sw, sh, fx, fy)
+			pixels[y*width+x] = uint32(r)<<16 | uint32(g)<<8 | uint32(b)
 		}
 	}
+
+	palette := buildSixelPalette(pixels, 256)
+	pix := make([]byte, len(pixels))
+	cache := make(map[uint32]byte, 1024)
+	used := make([]bool, len(palette))
+	for i, c := range pixels {
+		idx, ok := cache[c]
+		if !ok {
+			idx = nearestPaletteIndex(c, palette)
+			cache[c] = idx
+		}
+		pix[i] = idx
+		used[idx] = true
+	}
+
 	var out bytes.Buffer
 	out.WriteString("\x1bPq")
 	fmt.Fprintf(&out, "\"1;1;%d;%d", width, height)
-	for idx := 0; idx < 216; idx++ {
-		r := levels[(idx/36)%6]
-		g := levels[(idx/6)%6]
-		b := levels[idx%6]
-		fmt.Fprintf(&out, "#%d;2;%d;%d;%d", idx, r*100/255, g*100/255, b*100/255)
+	for i, c := range palette {
+		if !used[i] {
+			continue
+		}
+		fmt.Fprintf(&out, "#%d;2;%d;%d;%d", i, pct(c.r), pct(c.g), pct(c.b))
 	}
 	for y0 := 0; y0 < height; y0 += 6 {
-		var used [216]bool
+		bandUsed := make([]bool, len(palette))
 		for y := y0; y < y0+6 && y < height; y++ {
 			for x := 0; x < width; x++ {
-				used[pix[y*width+x]] = true
+				bandUsed[pix[y*width+x]] = true
 			}
 		}
 		first := true
-		for c := 0; c < 216; c++ {
-			if !used[c] {
+		for c := 0; c < len(palette); c++ {
+			if !bandUsed[c] {
 				continue
 			}
 			if !first {
@@ -417,6 +481,168 @@ func EncodeSixel(data []byte, width, height int) ([]byte, error) {
 	}
 	out.WriteString("\x1b\\")
 	return out.Bytes(), nil
+}
+
+type rgb8 struct {
+	r, g, b uint8
+}
+
+func pct(v uint8) int { return (int(v)*100 + 127) / 255 }
+
+func sampleBilinear(img *image.RGBA, sw, sh int, fx, fy float64) (uint8, uint8, uint8) {
+	x0 := int(math.Floor(fx))
+	y0 := int(math.Floor(fy))
+	tx := fx - float64(x0)
+	ty := fy - float64(y0)
+	if x0 < 0 {
+		x0, tx = 0, 0
+	}
+	if y0 < 0 {
+		y0, ty = 0, 0
+	}
+	x1, y1 := x0+1, y0+1
+	if x0 >= sw-1 {
+		x0, x1, tx = sw-1, sw-1, 0
+	}
+	if y0 >= sh-1 {
+		y0, y1, ty = sh-1, sh-1, 0
+	}
+	at := func(x, y int) (float64, float64, float64) {
+		off := y*img.Stride + x*4
+		return float64(img.Pix[off]), float64(img.Pix[off+1]), float64(img.Pix[off+2])
+	}
+	r00, g00, b00 := at(x0, y0)
+	r10, g10, b10 := at(x1, y0)
+	r01, g01, b01 := at(x0, y1)
+	r11, g11, b11 := at(x1, y1)
+	lerp := func(a, b, c, d float64) uint8 {
+		top := a + (b-a)*tx
+		bot := c + (d-c)*tx
+		v := top + (bot-top)*ty
+		if v < 0 {
+			v = 0
+		}
+		if v > 255 {
+			v = 255
+		}
+		return uint8(math.Round(v))
+	}
+	return lerp(r00, r10, r01, r11), lerp(g00, g10, g01, g11), lerp(b00, b10, b01, b11)
+}
+
+func buildSixelPalette(pixels []uint32, maxColors int) []rgb8 {
+	if len(pixels) == 0 || maxColors <= 0 {
+		return []rgb8{{}}
+	}
+	if maxColors > 256 {
+		maxColors = 256
+	}
+	step := 1
+	if len(pixels) > 8192 {
+		step = len(pixels)/8192 + 1
+	}
+	sample := make([]rgb8, 0, min(len(pixels), 8192))
+	uniq := make(map[uint32]struct{}, 256)
+	for i := 0; i < len(pixels); i += step {
+		c := pixels[i]
+		sample = append(sample, rgb8{uint8(c >> 16), uint8(c >> 8), uint8(c)})
+		uniq[c] = struct{}{}
+	}
+	if len(uniq) <= maxColors {
+		keys := make([]uint32, 0, len(uniq))
+		for k := range uniq {
+			keys = append(keys, k)
+		}
+		sort.Slice(keys, func(i, j int) bool { return keys[i] < keys[j] })
+		pal := make([]rgb8, len(keys))
+		for i, k := range keys {
+			pal[i] = rgb8{uint8(k >> 16), uint8(k >> 8), uint8(k)}
+		}
+		return pal
+	}
+	type box struct{ colors []rgb8 }
+	boxes := []box{{colors: sample}}
+	for len(boxes) < maxColors {
+		bestIdx, bestScore, bestChannel := -1, 0, 0
+		for bi, b := range boxes {
+			if len(b.colors) < 2 {
+				continue
+			}
+			minC := [3]int{255, 255, 255}
+			maxC := [3]int{0, 0, 0}
+			for _, c := range b.colors {
+				vals := [3]int{int(c.r), int(c.g), int(c.b)}
+				for ch := 0; ch < 3; ch++ {
+					if vals[ch] < minC[ch] {
+						minC[ch] = vals[ch]
+					}
+					if vals[ch] > maxC[ch] {
+						maxC[ch] = vals[ch]
+					}
+				}
+			}
+			ch, rng := 0, maxC[0]-minC[0]
+			for k := 1; k < 3; k++ {
+				if d := maxC[k] - minC[k]; d > rng {
+					ch, rng = k, d
+				}
+			}
+			score := rng * len(b.colors)
+			if rng > 0 && score > bestScore {
+				bestIdx, bestScore, bestChannel = bi, score, ch
+			}
+		}
+		if bestIdx < 0 {
+			break
+		}
+		colors := boxes[bestIdx].colors
+		sort.Slice(colors, func(i, j int) bool {
+			switch bestChannel {
+			case 0:
+				return colors[i].r < colors[j].r
+			case 1:
+				return colors[i].g < colors[j].g
+			default:
+				return colors[i].b < colors[j].b
+			}
+		})
+		mid := len(colors) / 2
+		left := append([]rgb8(nil), colors[:mid]...)
+		right := append([]rgb8(nil), colors[mid:]...)
+		boxes[bestIdx] = box{colors: left}
+		boxes = append(boxes, box{colors: right})
+	}
+	pal := make([]rgb8, len(boxes))
+	for i, b := range boxes {
+		var sr, sg, sb int
+		for _, c := range b.colors {
+			sr += int(c.r)
+			sg += int(c.g)
+			sb += int(c.b)
+		}
+		n := len(b.colors)
+		if n == 0 {
+			continue
+		}
+		pal[i] = rgb8{uint8(sr / n), uint8(sg / n), uint8(sb / n)}
+	}
+	return pal
+}
+
+func nearestPaletteIndex(c uint32, pal []rgb8) byte {
+	r, g, b := int(c>>16), int((c>>8)&0xff), int(c&0xff)
+	best, bestDist := 0, int(^uint(0)>>1)
+	for i, p := range pal {
+		dr, dg, db := r-int(p.r), g-int(p.g), b-int(p.b)
+		d := dr*dr + dg*dg + db*db
+		if d < bestDist {
+			best, bestDist = i, d
+			if d == 0 {
+				break
+			}
+		}
+	}
+	return byte(best)
 }
 
 func writeSixelRun(out *bytes.Buffer, color int, pix []byte, width, height, y0 int) {

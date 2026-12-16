@@ -147,7 +147,7 @@ func TestAppFlushSixelWithPlan(t *testing.T) {
 	a.root.AddChild(img.Node)
 	a.render()
 	got := fs.tty.buf.String()
-	if !strings.Contains(got, "\x1bPq\"1;1;80;64") {
+	if !strings.Contains(got, "\x1bPq\"1;1;64;64") {
 		t.Fatalf("missing sixel output: %q", got[:min(len(got), 120)])
 	}
 }

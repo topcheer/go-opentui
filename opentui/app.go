@@ -869,25 +869,27 @@ func (a *App) flushImages() {
 		_, _ = tty.Write(seq)
 	}
 	cellW, cellH := 8, 16
-	if plan.Protocol == imageproto.Sixel {
-		if ws, err := tty.WindowSize(); err == nil {
-			if cw, ch := ws.CellDimensions(); cw > 0 && ch > 0 {
-				cellW, cellH = cw, ch
-			}
+	if ws, err := tty.WindowSize(); err == nil {
+		if cw, ch := ws.CellDimensions(); cw > 0 && ch > 0 {
+			cellW, cellH = cw, ch
 		}
 	}
 	for _, d := range a.imageDraws {
 		if d.Bounds.W <= 0 || d.Bounds.H <= 0 || len(d.Data) == 0 {
 			continue
 		}
+		x, y, cols, rows := d.Bounds.X, d.Bounds.Y, d.Bounds.W, d.Bounds.H
+		if d.Fit != core.ImageFitFill {
+			x, y, cols, rows = imageproto.FitCells(d.Data, d.Bounds.X, d.Bounds.Y, d.Bounds.W, d.Bounds.H, cellW, cellH)
+		}
 		var payload []byte
 		switch plan.Protocol {
 		case imageproto.Kitty:
-			payload = imageproto.EncodeKitty(d.Data, d.Bounds.W, d.Bounds.H, imageproto.KittyID(d.ID))
+			payload = imageproto.EncodeKitty(d.Data, cols, rows, imageproto.KittyID(d.ID))
 		case imageproto.ITerm2:
-			payload = imageproto.EncodeITerm2(d.Data, d.Bounds.W, d.Bounds.H, d.ID)
+			payload = imageproto.EncodeITerm2(d.Data, cols, rows, d.ID)
 		case imageproto.Sixel:
-			seq, err := imageproto.EncodeSixel(d.Data, d.Bounds.W*cellW, d.Bounds.H*cellH)
+			seq, err := imageproto.EncodeSixel(d.Data, cols*cellW, rows*cellH)
 			if err != nil {
 				continue
 			}
@@ -896,15 +898,15 @@ func (a *App) flushImages() {
 			continue
 		}
 		var buf bytes.Buffer
-		buf.Write(imageproto.MoveTo(d.Bounds.X, d.Bounds.Y))
+		buf.Write(imageproto.MoveTo(x, y))
 		buf.Write(payload)
 		out := buf.Bytes()
 		if plan.TmuxPassthrough {
 			out = imageproto.WrapTmux(out)
 		}
-		a.screen.LockRegion(d.Bounds.X, d.Bounds.Y, d.Bounds.W, d.Bounds.H, true)
+		a.screen.LockRegion(x, y, cols, rows, true)
 		_, _ = tty.Write(out)
-		a.screen.LockRegion(d.Bounds.X, d.Bounds.Y, d.Bounds.W, d.Bounds.H, false)
+		a.screen.LockRegion(x, y, cols, rows, false)
 	}
 	a.imageDrawn = true
 	a.imageSignature = sig
