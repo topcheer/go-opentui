@@ -90,6 +90,9 @@ type App struct {
 	imagePlan      *imageproto.Plan
 	imageAutoPlan  *imageproto.Plan
 	imagePlanUsed  imageproto.Plan
+	cursorVisible  bool
+	cursorX        int
+	cursorY        int
 }
 
 func New(opts Options) *App {
@@ -799,9 +802,12 @@ func (a *App) render() {
 		a.buf.HighlightSelection(a.sel.anchor, a.sel.focus, st)
 	}
 	a.blit(w, h)
+	a.cursorVisible = false
 	if a.focus != nil {
 		if x, y, ok := a.focus.Cursor(); ok && x >= 0 && y >= 0 && x < w && y < h {
 			a.screen.ShowCursor(x, y)
+			a.cursorVisible = true
+			a.cursorX, a.cursorY = x, y
 		} else {
 			a.screen.HideCursor()
 		}
@@ -911,6 +917,9 @@ func (a *App) flushImages() {
 	a.imageDrawn = true
 	a.imageSignature = sig
 	a.imagePlanUsed = plan
+	if a.cursorVisible {
+		_, _ = tty.Write(imageproto.MoveTo(a.cursorX, a.cursorY))
+	}
 }
 
 func (a *App) clearImages() {

@@ -170,3 +170,23 @@ func TestAppFlushTmuxPassthroughAndCleanup(t *testing.T) {
 		t.Fatalf("missing wrapped delete-all cleanup: %q", fs.tty.buf.String())
 	}
 }
+
+func TestAppFlushRestoresCursorAfterImage(t *testing.T) {
+	a, fs := newImageFlushApp(t, map[string]string{"TERM": "xterm-kitty", "KITTY_WINDOW_ID": "1", "TMUX": ""})
+	a.SetImagePlan(imageproto.Plan{Protocol: imageproto.Kitty})
+	img := widgets.NewImage("img.cursor", widgets.ImageOptions{Data: kittyTestPNG(t)})
+	img.Node.Style.Width = core.Px(10)
+	img.Node.Style.Height = core.Px(4)
+	a.root.AddChild(img.Node)
+	focus := core.NewNode("focus")
+	focus.Style.Width = core.Px(1)
+	focus.Style.Height = core.Px(1)
+	focus.CursorFunc = func(*core.Node) (int, int, bool) { return 5, 3, true }
+	a.root.AddChild(focus)
+	a.Focus(focus)
+	a.render()
+	got := fs.tty.buf.String()
+	if !strings.HasSuffix(got, "\x1b[4;6H") {
+		t.Fatalf("cursor not restored after image flush: tail=%q", got[max(0, len(got)-40):])
+	}
+}
