@@ -4,6 +4,9 @@ type DrawContext struct {
 	Buf  *Buffer
 	Clip Rect
 	Bg   Color
+	// Images, when non-nil, collects native image draws made during this
+	// render pass.
+	Images *[]ImageDraw
 }
 
 func (c *DrawContext) Fill(r Rect, st Style) {
@@ -191,7 +194,7 @@ func (n *Node) Draw(ctx *DrawContext) {
 	if n.ClipChildren {
 		clip = clip.Intersect(n.Bounds)
 	}
-	childCtx := &DrawContext{Buf: local.Buf, Clip: clip, Bg: local.Bg}
+	childCtx := &DrawContext{Buf: local.Buf, Clip: clip, Bg: local.Bg, Images: local.Images}
 	for _, c := range n.ChildNodes {
 		c.Draw(childCtx)
 	}

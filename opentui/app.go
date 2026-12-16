@@ -1,12 +1,18 @@
 package opentui
 
 import (
+	"bytes"
+	"crypto/sha1"
+	"fmt"
+	"os"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
 
 	"github.com/gdamore/tcell/v2"
 	"github.com/topcheer/go-opentui/core"
+	"github.com/topcheer/go-opentui/imageproto"
 	"github.com/topcheer/go-opentui/keymap"
 	"github.com/topcheer/go-opentui/layout"
 )
@@ -77,6 +83,10 @@ type App struct {
 	pasting bool
 	mouse   mouseState
 	sel     selectionState
+
+	imageDraws     []core.ImageDraw
+	imageSignature string
+	imageDrawn     bool
 }
 
 func New(opts Options) *App {
@@ -236,6 +246,7 @@ func (a *App) Run() error {
 	}
 	a.running.Store(true)
 	defer func() {
+		a.clearImages()
 		a.running.Store(false)
 		a.screen.Fini()
 	}()
@@ -768,7 +779,8 @@ func (a *App) render() {
 		layout.Compute(a.root, w, h)
 		a.layoutRoot = a.root
 	}
-	ctx := core.DrawContext{Buf: a.buf, Clip: core.Rect{X: 0, Y: 0, W: w, H: h}}
+	a.imageDraws = a.imageDraws[:0]
+	ctx := core.DrawContext{Buf: a.buf, Clip: core.Rect{X: 0, Y: 0, W: w, H: h}, Images: &a.imageDraws}
 	a.root.Draw(&ctx)
 	if a.overlayActive() {
 		if sizeChanged || a.overlay.DirtyFlag {
@@ -794,8 +806,73 @@ func (a *App) render() {
 		a.screen.HideCursor()
 	}
 	a.screen.Show()
+	a.flushImages()
 	a.root.ClearDirty()
 	a.overlay.ClearDirty()
+}
+
+// flushImages pushes the native image draws collected during the render pass
+// to the terminal after screen.Show(). Only protocols that are actually
+// implemented and have a TTY are used; otherwise the caller's cell fallback
+// remains in charge.
+func (a *App) flushImages() {
+	if a == nil || a.screen == nil {
+		return
+	}
+	tty, ok := a.screen.Tty()
+	proto := imageproto.Detect(os.Getenv, ok)
+	if !ok || !proto.Native() {
+		if a.imageDrawn {
+			a.clearImages()
+		}
+		return
+	}
+	if len(a.imageDraws) == 0 {
+		if a.imageDrawn {
+			a.clearImages()
+		}
+		return
+	}
+	sig := imageDrawSignature(a.imageDraws)
+	if a.imageDrawn && sig == a.imageSignature {
+		return
+	}
+	if a.imageDrawn {
+		_, _ = tty.Write(imageproto.DeleteAll())
+	}
+	for _, d := range a.imageDraws {
+		if d.Bounds.W <= 0 || d.Bounds.H <= 0 || len(d.Data) == 0 {
+			continue
+		}
+		var buf bytes.Buffer
+		buf.Write(imageproto.MoveTo(d.Bounds.X, d.Bounds.Y))
+		buf.Write(imageproto.EncodeKitty(d.Data, d.Bounds.W, d.Bounds.H, imageproto.KittyID(d.ID)))
+		a.screen.LockRegion(d.Bounds.X, d.Bounds.Y, d.Bounds.W, d.Bounds.H, true)
+		_, _ = tty.Write(buf.Bytes())
+		a.screen.LockRegion(d.Bounds.X, d.Bounds.Y, d.Bounds.W, d.Bounds.H, false)
+	}
+	a.imageDrawn = true
+	a.imageSignature = sig
+}
+
+func (a *App) clearImages() {
+	if a == nil || a.screen == nil || !a.imageDrawn {
+		return
+	}
+	if tty, ok := a.screen.Tty(); ok {
+		_, _ = tty.Write(imageproto.DeleteAll())
+	}
+	a.imageDrawn = false
+	a.imageSignature = ""
+}
+
+func imageDrawSignature(draws []core.ImageDraw) string {
+	var b strings.Builder
+	for _, d := range draws {
+		h := sha1.Sum(d.Data)
+		fmt.Fprintf(&b, "%s:%d,%d,%d,%d:%x;", d.ID, d.Bounds.X, d.Bounds.Y, d.Bounds.W, d.Bounds.H, h[:8])
+	}
+	return b.String()
 }
 
 func (a *App) blit(w, h int) {
