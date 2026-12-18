@@ -203,7 +203,7 @@ type mdStyles struct {
 	customLink bool
 	ovLink     core.Style
 	code       CodeBlockOptions
-	wrapChar   bool
+	wrapMode   textutil.Mode
 }
 
 func newMdStyles(opts MarkdownOptions) mdStyles {
@@ -214,7 +214,7 @@ func newMdStyles(opts MarkdownOptions) mdStyles {
 		customLink: styleSet(opts.LinkStyle),
 		ovLink:     opts.LinkStyle,
 		code:       opts.Code,
-		wrapChar:   opts.Wrap == textutil.WrapChar,
+		wrapMode:   opts.Wrap,
 	}
 	if styleSet(opts.HeadingStyle) {
 		s.heading = applyStyle(s.base, opts.HeadingStyle)
@@ -310,7 +310,7 @@ func layoutMarkdown(opts MarkdownOptions, blocks []mdBlock, width int) []richLin
 				rest = append(rest, indent...)
 				rest = append(rest, leadingSpaces(glyphsWidth(marker))...)
 				content := inlineGlyphs(it.text, st.base, st)
-				lines = append(lines, wrapGlyphsWithPrefix(first, rest, content, width)...)
+				lines = append(lines, wrapGlyphsWithPrefix(first, rest, content, width, st.wrapMode)...)
 			}
 		case mdQuote:
 			var prefix []richGlyph
@@ -327,7 +327,7 @@ func layoutMarkdown(opts MarkdownOptions, blocks []mdBlock, width int) []richLin
 				}
 				first = false
 				content := inlineGlyphs(para, st.quote, st)
-				lines = append(lines, wrapGlyphsWithPrefix(prefix, prefix, content, width)...)
+				lines = append(lines, wrapGlyphsWithPrefix(prefix, prefix, content, width, st.wrapMode)...)
 			}
 			if first {
 				lines = append(lines, richLine{Glyphs: append([]richGlyph{}, prefix...)})
@@ -353,7 +353,7 @@ func layoutMarkdown(opts MarkdownOptions, blocks []mdBlock, width int) []richLin
 
 func wrapInlineLines(text string, base core.Style, st mdStyles, width int) []richLine {
 	gs := inlineGlyphs(text, base, st)
-	chunks := wrapGlyphs(gs, width)
+	chunks := wrapRichGlyphs(gs, width, st.wrapMode)
 	lines := make([]richLine, len(chunks))
 	for i, c := range chunks {
 		lines[i] = richLine{Glyphs: c}

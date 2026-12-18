@@ -460,6 +460,7 @@ func (d *demo) markdownOptions() widgets.MarkdownOptions {
 		QuoteStyle:      core.Style{Fg: d.th.muted, Italic: true},
 		RuleStyle:       core.Style{Fg: d.th.border},
 		BulletStyle:     core.Style{Fg: d.th.accent, Bold: true},
+		Wrap:            textutil.WrapWord,
 		Code: widgets.CodeBlockOptions{
 			Style:           core.Style{Fg: d.th.text},
 			Background:      d.th.panel,

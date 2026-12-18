@@ -28,11 +28,11 @@ go-opentui snapshot 72x24
 13|                                                                        |
 13~ 0-72 fg=default bg=#1c1c1c
 14|  ────────────────────────────────────────────────────────────────────  |
-14~ 0-2 fg=default bg=#1c1c1c; 2-70 fg=#585858 bg=#303030; 70-72 fg=default bg=#1c1c1c
+14~ 0-2 fg=default bg=#1c1c1c; 2-70 fg=#585858 bg=#1c1c1c; 70-72 fg=default bg=#1c1c1c
 15|                                                                        |
 15~ 0-72 fg=default bg=#1c1c1c
 16|  Rendered with widgets.Markdown.                                       |
-16~ 0-2 fg=default bg=#1c1c1c; 2-33 fg=#d0d0d0 bg=#303030; 33-72 fg=default bg=#1c1c1c
+16~ 0-2 fg=default bg=#1c1c1c; 2-33 fg=#d0d0d0 bg=#1c1c1c; 33-72 fg=default bg=#1c1c1c
 17|                                                                        |
 17~ 0-72 fg=default bg=#1c1c1c
 18|                                                                        |

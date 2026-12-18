@@ -3,6 +3,7 @@ package widgets
 import (
 	"github.com/rivo/uniseg"
 	"github.com/topcheer/go-opentui/core"
+	"github.com/topcheer/go-opentui/textutil"
 )
 
 // richGlyph is one grapheme cluster positioned on a rich text line.
@@ -151,9 +152,9 @@ func truncateGlyphs(gs []richGlyph, width int, st core.Style) []richGlyph {
 // wrapGlyphsWithPrefix wraps content under a hanging prefix. prefixFirst is
 // used on the first line, prefixRest on continuation lines; both are expected
 // to have the same display width (markers are padded to match).
-func wrapGlyphsWithPrefix(prefixFirst, prefixRest, content []richGlyph, width int) []richLine {
+func wrapGlyphsWithPrefix(prefixFirst, prefixRest, content []richGlyph, width int, mode textutil.Mode) []richLine {
 	prefixW := max(glyphsWidth(prefixFirst), glyphsWidth(prefixRest))
-	chunks := wrapGlyphs(content, max(1, width-prefixW))
+	chunks := wrapRichGlyphs(content, max(1, width-prefixW), mode)
 	lines := make([]richLine, 0, len(chunks))
 	for i, chunk := range chunks {
 		p := prefixFirst
@@ -168,6 +169,23 @@ func wrapGlyphsWithPrefix(prefixFirst, prefixRest, content []richGlyph, width in
 	return lines
 }
 
+// wrapRichGlyphs applies the text wrapping mode to already-laid-out glyphs.
+// NoWrap keeps the original line intact (draw clips it to the node bounds);
+// WrapChar breaks at the cell boundary; WrapWord uses word boundaries.
+func wrapRichGlyphs(gs []richGlyph, width int, mode textutil.Mode) [][]richGlyph {
+	switch mode {
+	case textutil.NoWrap:
+		if len(gs) == 0 {
+			return [][]richGlyph{nil}
+		}
+		return [][]richGlyph{gs}
+	case textutil.WrapChar:
+		return wrapGlyphsChar(gs, width)
+	default:
+		return wrapGlyphs(gs, width)
+	}
+}
+
 func drawRichLines(lines []richLine, r core.Rect, ctx *core.DrawContext) {
 	if r.W <= 0 || r.H <= 0 {
 		return
@@ -175,15 +193,20 @@ func drawRichLines(lines []richLine, r core.Rect, ctx *core.DrawContext) {
 	for i := 0; i < r.H && i < len(lines); i++ {
 		line := lines[i]
 		y := r.Y + i
+		// Fill mutates ctx.Bg, which TextGlyph then uses as the default
+		// background for glyphs with no explicit style. Use a per-line copy so
+		// a code block's background cannot leak into the following paragraph,
+		// heading or separator.
+		lineCtx := *ctx
 		if !line.Bg.IsDefault() {
-			ctx.Fill(core.Rect{X: r.X, Y: y, W: r.W, H: 1}, core.Style{Bg: line.Bg})
+			lineCtx.Fill(core.Rect{X: r.X, Y: y, W: r.W, H: 1}, core.Style{Bg: line.Bg})
 		}
 		x := r.X
 		for _, g := range line.Glyphs {
 			if x >= r.Right() {
 				break
 			}
-			x = ctx.TextGlyph(x, y, g.Text, g.W, g.Style, g.Link)
+			x = lineCtx.TextGlyph(x, y, g.Text, g.W, g.Style, g.Link)
 		}
 	}
 }

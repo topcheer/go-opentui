@@ -6,6 +6,7 @@ import (
 
 	"github.com/topcheer/go-opentui/core"
 	"github.com/topcheer/go-opentui/layout"
+	"github.com/topcheer/go-opentui/textutil"
 )
 
 func renderNodeLines(n *core.Node, w, h int) (*core.Buffer, []string) {
@@ -106,12 +107,12 @@ func TestMarkdownAutolinkAndEscapes(t *testing.T) {
 func TestMarkdownRenderAndHeightMatches(t *testing.T) {
 	src := "# Heading\n\nA paragraph with **bold**, *italic*, `code` and a [link](https://example.dev).\n\n- first item that wraps onto a second line when narrow\n- second item\n\n1. one\n2. two\n\n> quoted line\n> quoted continuation\n\n```go\nfunc main() {\n\tprintln(\"hi\")\n}\n```\n\n---\n\nEnd with 中文换行测试文本 for CJK widths.\n"
 	w := 28
-	md := NewMarkdown("md", MarkdownOptions{Text: src})
+	md := NewMarkdown("md", MarkdownOptions{Text: src, Wrap: textutil.WrapWord})
 	h := md.HeightFor(w)
 	if h < 10 {
 		t.Fatalf("height %d", h)
 	}
-	if got := MarkdownHeight(src, w, MarkdownOptions{}); got != h {
+	if got := MarkdownHeight(src, w, MarkdownOptions{Wrap: textutil.WrapWord}); got != h {
 		t.Fatalf("MarkdownHeight %d != HeightFor %d", got, h)
 	}
 	_, lines := renderNodeLines(md.Node, w, h)
@@ -145,7 +146,7 @@ func TestMarkdownRenderAndHeightMatches(t *testing.T) {
 
 func TestMarkdownCJKWrapping(t *testing.T) {
 	src := "这是一段用于测试中文宽度的长文本它在窄宽度下应该被正确换行"
-	md := NewMarkdown("md", MarkdownOptions{Text: src})
+	md := NewMarkdown("md", MarkdownOptions{Text: src, Wrap: textutil.WrapWord})
 	w := 10
 	h := md.HeightFor(w)
 	if h < 2 {
@@ -170,7 +171,7 @@ func TestMarkdownCJKWrapping(t *testing.T) {
 }
 
 func TestMarkdownMeasureInLayout(t *testing.T) {
-	md := NewMarkdown("md", MarkdownOptions{Text: "# Title\n\n" + strings.Repeat("word ", 40)})
+	md := NewMarkdown("md", MarkdownOptions{Text: "# Title\n\n" + strings.Repeat("word ", 40), Wrap: textutil.WrapWord})
 	width := 30
 	h := md.HeightFor(width)
 	root := core.NewNode("root")
@@ -189,6 +190,7 @@ func TestMarkdownLinkClickAndBufferLinks(t *testing.T) {
 	clicked := ""
 	md := NewMarkdown("md", MarkdownOptions{
 		Text:   "Open [the docs](https://example.dev) now",
+		Wrap:   textutil.WrapWord,
 		OnLink: func(u string) { clicked = u },
 	})
 	w := 40
@@ -210,6 +212,66 @@ func TestMarkdownLinkClickAndBufferLinks(t *testing.T) {
 	ev2 := &core.Event{Type: core.EventMouse, Mouse: core.MouseEvent{Action: core.MouseClick, X: 1, Y: 0}}
 	if md.Node.EventFunc(md.Node, ev2) {
 		t.Fatal("non-link click should bubble")
+	}
+}
+
+func TestMarkdownWrapModes(t *testing.T) {
+	text := "alpha beta gamma delta epsilon zeta"
+	for _, tc := range []struct {
+		name       string
+		mode       textutil.Mode
+		minHeight  int
+		exactLines int
+	}{
+		{name: "no wrap", mode: textutil.NoWrap, exactLines: 1},
+		{name: "char wrap", mode: textutil.WrapChar, minHeight: 2},
+		{name: "word wrap", mode: textutil.WrapWord, minHeight: 2},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			md := NewMarkdown("md", MarkdownOptions{Text: text, Wrap: tc.mode})
+			lines := md.layout(10)
+			if tc.exactLines > 0 && len(lines) != tc.exactLines {
+				t.Fatalf("lines = %d, want %d", len(lines), tc.exactLines)
+			}
+			if tc.minHeight > 0 && len(lines) < tc.minHeight {
+				t.Fatalf("lines = %d, want at least %d", len(lines), tc.minHeight)
+			}
+			for _, line := range lines {
+				if tc.mode != textutil.NoWrap && glyphsWidth(line.Glyphs) > 10 {
+					t.Fatalf("line width %d exceeds 10", glyphsWidth(line.Glyphs))
+				}
+			}
+		})
+	}
+}
+
+func TestMarkdownCodeBackgroundDoesNotLeak(t *testing.T) {
+	md := NewMarkdown("md", MarkdownOptions{
+		Text: "```go\nfunc main() {}\n```\n\nafter",
+		Code: CodeBlockOptions{Background: core.Palette(235)},
+		Wrap: textutil.WrapWord,
+	})
+	w := 24
+	h := md.HeightFor(w)
+	buf, lines := renderNodeLines(md.Node, w, h)
+	found := false
+	for y, line := range lines {
+		if !strings.Contains(line, "after") {
+			continue
+		}
+		found = true
+		for x := 0; x < w; x++ {
+			cell, ok := buf.CellAt(x, y)
+			if !ok {
+				t.Fatalf("missing cell at %d,%d", x, y)
+			}
+			if !cell.Style.Bg.IsDefault() {
+				t.Fatalf("paragraph cell (%d,%d) inherited code background %+v", x, y, cell.Style.Bg)
+			}
+		}
+	}
+	if !found {
+		t.Fatalf("paragraph after code block not rendered:\n%s", strings.Join(lines, "\n"))
 	}
 }
 
@@ -247,7 +309,7 @@ func TestMarkdownCodeFenceHighlightAndBackground(t *testing.T) {
 }
 
 func TestMarkdownListHangingIndent(t *testing.T) {
-	md := NewMarkdown("md", MarkdownOptions{Text: "- alpha beta gamma delta epsilon"})
+	md := NewMarkdown("md", MarkdownOptions{Text: "- alpha beta gamma delta epsilon", Wrap: textutil.WrapWord})
 	w := 12
 	h := md.HeightFor(w)
 	_, lines := renderNodeLines(md.Node, w, h)
@@ -286,6 +348,7 @@ func TestMarkdownEmpty(t *testing.T) {
 func TestMarkdownMeasureReusesLayoutCache(t *testing.T) {
 	m := NewMarkdown("cached-measure", MarkdownOptions{
 		Text: "# Heading\n\nSome **bold** text and a [link](https://example.com).\n\n```go\nfmt.Println(\"hi\")\n```\n",
+		Wrap: textutil.WrapWord,
 	})
 	if _, h := m.measure(m.Node, 80); h == 0 {
 		t.Fatal("measured zero height")
