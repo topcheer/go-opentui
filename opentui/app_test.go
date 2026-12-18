@@ -1,7 +1,9 @@
 package opentui
 
 import (
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/gdamore/tcell/v2"
 	"github.com/topcheer/go-opentui/core"
@@ -228,5 +230,46 @@ func TestFocusedWidgetCanClaimTabBeforeFocusTraversal(t *testing.T) {
 	a.handleKey(core.KeyEvent{Key: core.KeyTab})
 	if claimed != 1 || a.Focused() != first {
 		t.Fatalf("claimed=%d focus=%v, want 1 and still first", claimed, a.Focused())
+	}
+}
+
+func TestRunFrameIntervalCoalescesRenderRequests(t *testing.T) {
+	sim := tcell.NewSimulationScreen("UTF-8")
+	if err := sim.Init(); err != nil {
+		t.Fatal(err)
+	}
+	defer sim.Fini()
+	sim.SetSize(40, 10)
+
+	a := New(Options{Screen: sim, FrameInterval: time.Hour})
+	var draws atomic.Int32
+	n := core.NewNode("counter")
+	n.Style.Height = core.Px(1)
+	n.DrawFunc = func(*core.Node, *core.DrawContext) { draws.Add(1) }
+	a.root.AddChild(n)
+
+	done := make(chan error, 1)
+	go func() { done <- a.Run() }()
+	select {
+	case <-a.Ready():
+	case <-time.After(2 * time.Second):
+		t.Fatal("screen did not become ready")
+	}
+	base := draws.Load()
+	for i := 0; i < 100; i++ {
+		a.RequestRender()
+	}
+	time.Sleep(50 * time.Millisecond)
+	if got := draws.Load(); got != base {
+		t.Fatalf("frame interval did not coalesce dirty requests: draws went from %d to %d", base, got)
+	}
+	a.Quit()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatalf("run error: %v", err)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("run loop did not stop")
 	}
 }

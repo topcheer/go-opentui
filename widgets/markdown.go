@@ -143,20 +143,19 @@ func (m *Markdown) layout(width int) []richLine {
 }
 
 func (m *Markdown) measure(n *core.Node, availW int) (int, int) {
-	if availW <= 0 {
-		lines := layoutMarkdown(m.options(), m.parsedBlocks(), 4096)
-		maxW := 0
-		for _, l := range lines {
-			maxW = max(maxW, glyphsWidth(l.Glyphs))
-		}
-		return maxW, len(lines)
+	// Use the cached layout. Calling layoutMarkdown directly here forced a full
+	// parse + glyph allocation on every layout pass (including every scroll
+	// frame), even though draw() would reuse the cached lines.
+	width := availW
+	if width <= 0 {
+		width = 4096
 	}
-	lines := layoutMarkdown(m.options(), m.parsedBlocks(), availW)
+	lines := m.layout(width)
 	maxW := 0
 	for _, l := range lines {
 		maxW = max(maxW, glyphsWidth(l.Glyphs))
 	}
-	if maxW > availW {
+	if availW > 0 && maxW > availW {
 		maxW = availW
 	}
 	return maxW, len(lines)

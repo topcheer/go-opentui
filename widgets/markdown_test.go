@@ -282,3 +282,20 @@ func TestMarkdownEmpty(t *testing.T) {
 		t.Fatal("expected zero height for blank markdown")
 	}
 }
+
+func TestMarkdownMeasureReusesLayoutCache(t *testing.T) {
+	m := NewMarkdown("cached-measure", MarkdownOptions{
+		Text: "# Heading\n\nSome **bold** text and a [link](https://example.com).\n\n```go\nfmt.Println(\"hi\")\n```\n",
+	})
+	if _, h := m.measure(m.Node, 80); h == 0 {
+		t.Fatal("measured zero height")
+	}
+	allocs := testing.AllocsPerRun(50, func() {
+		if _, h := m.measure(m.Node, 80); h == 0 {
+			t.Fatal("cached measure returned zero height")
+		}
+	})
+	if allocs > 0 {
+		t.Fatalf("cached Markdown.measure allocated %v times per call", allocs)
+	}
+}

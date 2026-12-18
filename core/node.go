@@ -33,6 +33,20 @@ func (c DrawContext) Text(x, y int, s string, st Style, link string) int {
 	return c.Buf.TextClip(c.Clip, x, y, s, st, link)
 }
 
+// TextGlyph draws one grapheme cluster whose display width is already known.
+// Rich-text renderers (Markdown, code blocks, tables) have measured every
+// glyph during layout, so re-segmenting it on every frame is wasted work and
+// was a major allocation source while scrolling long transcripts.
+func (c DrawContext) TextGlyph(x, y int, s string, width int, st Style, link string) int {
+	if c.Buf == nil {
+		return x
+	}
+	if st.Bg.IsDefault() {
+		st.Bg = c.Bg
+	}
+	return c.Buf.TextClipGlyph(c.Clip, x, y, s, width, st, link)
+}
+
 func (c DrawContext) WithClip(clip Rect) DrawContext {
 	return DrawContext{Buf: c.Buf, Clip: clip, Bg: c.Bg}
 }

@@ -104,6 +104,33 @@ func (b *Buffer) FillClip(clip Rect, st Style) {
 	}
 }
 
+// TextClipGlyph writes a single pre-measured grapheme cluster. It keeps the
+// clipping semantics of TextClip without allocating a grapheme iterator.
+func (b *Buffer) TextClipGlyph(clip Rect, x, y int, s string, width int, st Style, link string) int {
+	if y < clip.Y || y >= clip.Bottom() {
+		return x
+	}
+	if width <= 0 {
+		return x
+	}
+	if x < clip.X {
+		// Match TextClip: a glyph that starts left of the clip is skipped but
+		// still advances the pen, otherwise a clipped rich line would stall.
+		return x + width
+	}
+	if x+width > clip.Right() {
+		if x < clip.Right() {
+			b.setCell(x, y, " ", 1, st, link)
+		}
+		return clip.Right()
+	}
+	b.setCell(x, y, s, width, st, link)
+	if width == 2 && x+1 < clip.Right() {
+		b.Cells[y*b.W+x+1] = Cell{Text: "", Width: 0, Style: st, Link: link, Cont: true}
+	}
+	return x + width
+}
+
 func (b *Buffer) TextClip(clip Rect, x, y int, s string, st Style, link string) int {
 	if y < clip.Y || y >= clip.Bottom() {
 		return x
