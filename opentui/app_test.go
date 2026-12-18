@@ -273,3 +273,50 @@ func TestRunFrameIntervalCoalescesRenderRequests(t *testing.T) {
 		t.Fatal("run loop did not stop")
 	}
 }
+
+func TestSetTitleAppliesBeforeAndDuringRun(t *testing.T) {
+	sim := tcell.NewSimulationScreen("UTF-8")
+	if err := sim.Init(); err != nil {
+		t.Fatal(err)
+	}
+	defer sim.Fini()
+	sim.SetSize(40, 10)
+
+	a := New(Options{Screen: sim, Title: "old title"})
+	a.SetTitle("ggcode [glm-5.4]")
+
+	done := make(chan error, 1)
+	go func() { done <- a.Run() }()
+	select {
+	case <-a.Ready():
+	case <-time.After(2 * time.Second):
+		t.Fatal("screen did not become ready")
+	}
+	if got := sim.GetTitle(); got != "ggcode [glm-5.4]" {
+		t.Fatalf("initial title = %q", got)
+	}
+
+	applied := make(chan struct{})
+	a.Post(func() {
+		a.SetTitle("ggcode [gpt-5.4]")
+		close(applied)
+	})
+	select {
+	case <-applied:
+	case <-time.After(2 * time.Second):
+		t.Fatal("title update was not applied")
+	}
+	if got := sim.GetTitle(); got != "ggcode [gpt-5.4]" {
+		t.Fatalf("updated title = %q", got)
+	}
+
+	a.Quit()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatalf("run error: %v", err)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("run loop did not stop")
+	}
+}
