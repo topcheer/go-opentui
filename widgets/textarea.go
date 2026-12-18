@@ -511,6 +511,22 @@ func (t *Textarea) event(n *core.Node, ev *core.Event) bool {
 }
 
 func (t *Textarea) key(n *core.Node, ev *core.KeyEvent) bool {
+	if ev.Paste {
+		// Bracketed paste is literal text: a pasted newline must not submit,
+		// and a stray pasted Esc must not cancel the surrounding operation.
+		switch ev.Key {
+		case core.KeyRune:
+			if ev.Rune > 0 {
+				t.insertText(string(ev.Rune))
+			}
+			return true
+		case core.KeyEnter:
+			t.insertText("\n")
+			return true
+		default:
+			return true
+		}
+	}
 	switch ev.Key {
 	case core.KeyRune:
 		if ev.Mods&(core.ModCtrl|core.ModAlt) != 0 {

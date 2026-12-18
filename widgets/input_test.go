@@ -51,6 +51,17 @@ func TestInputPasteNewline(t *testing.T) {
 	}
 }
 
+func TestInputPasteEnterInsertsSpace(t *testing.T) {
+	in := NewInput("in", InputOptions{})
+	in.Node.SetBounds(core.Rect{X: 0, Y: 0, W: 20, H: 1})
+	sendKey(in, core.KeyEvent{Key: core.KeyRune, Rune: 'a', Paste: true})
+	sendKey(in, core.KeyEvent{Key: core.KeyEnter, Paste: true})
+	sendKey(in, core.KeyEvent{Key: core.KeyRune, Rune: 'b', Paste: true})
+	if got := in.Value(); got != "a b" {
+		t.Fatalf("got %q", got)
+	}
+}
+
 func TestInputSubmitAndControl(t *testing.T) {
 	submitted := ""
 	in := NewInput("in", InputOptions{

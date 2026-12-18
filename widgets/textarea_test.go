@@ -30,6 +30,34 @@ func TestTextareaEnterSubmits(t *testing.T) {
 	}
 }
 
+func TestTextareaPasteEnterInsertsNewline(t *testing.T) {
+	submitted := 0
+	ta := NewTextarea("ta", TextareaOptions{
+		EnterSubmits: true,
+		OnSubmit:     func(string) { submitted++ },
+	})
+	ta.Node.SetBounds(core.Rect{X: 0, Y: 0, W: 20, H: 3})
+	textareaKey(ta, core.KeyEvent{Key: core.KeyRune, Rune: 'a', Paste: true})
+	textareaKey(ta, core.KeyEvent{Key: core.KeyEnter, Paste: true})
+	textareaKey(ta, core.KeyEvent{Key: core.KeyRune, Rune: 'b', Paste: true})
+	if got := ta.Value(); got != "a\nb" {
+		t.Fatalf("value %q, want %q", got, "a\nb")
+	}
+	if submitted != 0 {
+		t.Fatalf("pasted Enter submitted %d times", submitted)
+	}
+}
+
+func TestTextareaPasteEscDoesNotCancel(t *testing.T) {
+	cancelled := 0
+	ta := NewTextarea("ta", TextareaOptions{OnCancel: func() { cancelled++ }})
+	ta.Node.SetBounds(core.Rect{X: 0, Y: 0, W: 20, H: 3})
+	textareaKey(ta, core.KeyEvent{Key: core.KeyEsc, Paste: true})
+	if cancelled != 0 {
+		t.Fatalf("pasted Esc cancelled %d times", cancelled)
+	}
+}
+
 func TestTextareaDefaultEnterNewline(t *testing.T) {
 	submitted := ""
 	ta := NewTextarea("ta", TextareaOptions{

@@ -64,7 +64,11 @@ func convertKey(ev *tcell.EventKey, pasting bool) core.KeyEvent {
 		}
 	}
 	k.Mods = mods
-	k.Paste = pasting && k.Key == core.KeyRune
+	// During bracketed paste every key belongs to the pasted text, not to
+	// the widget's command layer. In particular tcell reports a pasted newline
+	// as KeyEnter; without this flag Textarea would submit instead of inserting
+	// the newline.
+	k.Paste = pasting
 	return k
 }
 

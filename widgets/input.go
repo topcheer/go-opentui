@@ -202,9 +202,23 @@ func (in *Input) indexAt(x int) int {
 }
 
 func (in *Input) key(n *core.Node, ev *core.KeyEvent) bool {
-	if ev.Paste && (ev.Rune == '\n' || ev.Rune == '\r') {
-		in.insertText(" ")
-		return true
+	if ev.Paste {
+		// Bracketed paste is literal text. A single-line Input turns pasted
+		// newlines into spaces; a pasted Esc must not cancel the operation.
+		switch ev.Key {
+		case core.KeyRune:
+			if ev.Rune == '\n' || ev.Rune == '\r' {
+				in.insertText(" ")
+			} else if ev.Rune > 0 {
+				in.insertText(string(ev.Rune))
+			}
+			return true
+		case core.KeyEnter:
+			in.insertText(" ")
+			return true
+		default:
+			return true
+		}
 	}
 	switch ev.Key {
 	case core.KeyRune:
