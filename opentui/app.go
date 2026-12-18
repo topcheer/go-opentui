@@ -35,6 +35,11 @@ type Options struct {
 	SelectionStyle core.Style
 	Title          string
 	Screen         tcell.Screen
+	// FrameInterval caps the interactive render rate. Scrolling can deliver
+	// hundreds of wheel events per second; without a cap each one triggers a
+	// full layout/draw/blit pass and burns a full core. Zero disables the cap;
+	// 16ms is a good default for terminal UIs (~60fps).
+	FrameInterval time.Duration
 }
 
 type mouseState struct {
@@ -93,6 +98,7 @@ type App struct {
 	cursorVisible  bool
 	cursorX        int
 	cursorY        int
+	lastRender     time.Time
 }
 
 func New(opts Options) *App {
@@ -280,6 +286,15 @@ func (a *App) Run() error {
 		}
 	}
 	defer timer.Stop()
+	frameTimer := time.NewTimer(time.Hour)
+	defer frameTimer.Stop()
+	if !frameTimer.Stop() {
+		select {
+		case <-frameTimer.C:
+		default:
+		}
+	}
+	var frameTimerC <-chan time.Time
 	var timerC <-chan time.Time
 	armTimer := func() {
 		if !timer.Stop() {
@@ -314,6 +329,26 @@ func (a *App) Run() error {
 				return nil
 			}
 		case <-a.dirty:
+			// Coalesce high-frequency input (mouse wheel, resize, streaming
+			// updates) into at most one render per frame interval. Events are
+			// still processed immediately; only the expensive full redraw is
+			// delayed. The timer below re-renders with the latest state.
+			if a.opts.FrameInterval > 0 {
+				if delay := a.opts.FrameInterval - time.Since(a.lastRender); delay > 0 {
+					if frameTimer.Stop() {
+						select {
+						case <-frameTimer.C:
+						default:
+						}
+					}
+					frameTimer.Reset(delay)
+					frameTimerC = frameTimer.C
+					break
+				}
+			}
+			a.render()
+		case <-frameTimerC:
+			frameTimerC = nil
 			a.render()
 		case <-timerC:
 			a.runDueTickers(time.Now())
@@ -770,6 +805,7 @@ func (a *App) RenderFrame() {
 }
 
 func (a *App) render() {
+	a.lastRender = time.Now()
 	a.reconcileLayers()
 	w, h := a.screen.Size()
 	if w <= 0 || h <= 0 {

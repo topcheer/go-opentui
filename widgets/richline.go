@@ -183,8 +183,7 @@ func drawRichLines(lines []richLine, r core.Rect, ctx *core.DrawContext) {
 			if x >= r.Right() {
 				break
 			}
-			ctx.Text(x, y, g.Text, g.Style, g.Link)
-			x += g.W
+			x = ctx.TextGlyph(x, y, g.Text, g.W, g.Style, g.Link)
 		}
 	}
 }
