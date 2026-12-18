@@ -478,6 +478,19 @@ func (a *App) mouseFlags() []tcell.MouseFlags {
 // SetMouseCapture turns terminal mouse capture on or off at runtime. Turning
 // capture off restores the terminal's native text selection; the application
 // stops receiving mouse events until capture is enabled again.
+// SetTitle sets the terminal window title. Before Run the title is applied
+// when the screen starts; while running it updates the active terminal
+// immediately.
+func (a *App) SetTitle(title string) {
+	if a == nil {
+		return
+	}
+	a.opts.Title = title
+	if a.running.Load() && a.screen != nil {
+		a.screen.SetTitle(title)
+	}
+}
+
 func (a *App) SetMouseCapture(enabled bool) {
 	if a.screen == nil || !a.running.Load() {
 		return

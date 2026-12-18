@@ -78,6 +78,7 @@ Keys in the demo: `Ctrl+P` palette, `Ctrl+N` new session, `Ctrl+L` clear, `Ctrl+
 - Clipboard: tcell `SetClipboard`/`GetClipboard` (OSC52) plus platform tool fallback (`pbcopy`/`pbpaste`, `clip`/`powershell`, `wl-copy`/`wl-paste`, `xclip`, `xsel`) on a real screen. `App.CopyText`, `App.CopySelection`, `App.PasteText`, and `App.RequestPaste` cover copy/paste; pasted runes use the paste key path (Input turns newlines into spaces, Textarea preserves them) and clipboard events are handled by the run loop. `Ctrl+Shift+C` copies the selection and `Ctrl+V` requests a paste, with a short "Copied/Pasted N chars" toast.
 - Toasts and animation: `App.ShowToast` stacks bordered `widgets.Toast` cards top-right above layers/dialogs (click to dismiss; `DismissToast/ClearToasts/ToastCount`), auto-dismissing via `App.AddTicker` (default 4s, negative `Duration` sticky). `App.AddTicker(interval, fn)` runs callbacks on the run loop with a timer armed only for the next due tick; callbacks render only by marking nodes dirty. `widgets.Spinner` advances frames and pairs with `AddTicker` (see `DefaultSpinnerInterval`).
 - `Options.MouseMotion` (`MouseMotionAll` default, `MouseMotionCell` for drag-only reports) and `App.SetMouseCapture(bool)` runtime toggle for native terminal selection.
+- Terminal title: `Options.Title` sets the initial title before the screen starts, and `App.SetTitle(string)` updates it immediately while running (for model/session context changes).
 
 ### Widgets (`widgets/`)
 
