@@ -102,6 +102,12 @@ func (s *Select) SetSelected(index int) {
 		return
 	}
 	s.selected = index
+	if s.Items[index].Disabled {
+		s.snapToEnabled()
+		if s.selected == index {
+			return
+		}
+	}
 	start, end := s.windowRange()
 	if start != s.windowStart || len(s.rows) != end-start {
 		s.rebuild()
@@ -140,7 +146,29 @@ func (s *Select) windowRange() (int, int) {
 	return start, end
 }
 
+// snapToEnabled moves the selection off a disabled row (a group header) to
+// the nearest enabled one, forward first. Disabled rows are never selected:
+// the keyboard and mouse skip them, and so do SetItems/SetSelected.
+func (s *Select) snapToEnabled() {
+	if s.selected < 0 || s.selected >= len(s.Items) || !s.Items[s.selected].Disabled {
+		return
+	}
+	for i := s.selected; i < len(s.Items); i++ {
+		if !s.Items[i].Disabled {
+			s.selected = i
+			return
+		}
+	}
+	for i := s.selected; i >= 0; i-- {
+		if !s.Items[i].Disabled {
+			s.selected = i
+			return
+		}
+	}
+}
+
 func (s *Select) rebuild() {
+	s.snapToEnabled()
 	start, end := s.windowRange()
 	s.windowStart = start
 	s.Node.ClearChildren()

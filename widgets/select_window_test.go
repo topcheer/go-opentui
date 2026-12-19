@@ -106,3 +106,30 @@ func TestSelectSetMaxVisibleRewindowsAroundSelection(t *testing.T) {
 		t.Fatalf("repeated bound must not rebuild: rows=%d", len(sel.Node.ChildNodes))
 	}
 }
+
+// Disabled rows (group headers) are never selected: not by SetItems, not by
+// SetSelected, and the window still follows the selection.
+func TestSelectNeverSelectsDisabledRows(t *testing.T) {
+	items := []SelectItem{
+		{ID: "h1", Label: "header", Disabled: true},
+		{ID: "a", Label: "a"},
+		{ID: "h2", Label: "header 2", Disabled: true},
+		{ID: "b", Label: "b"},
+	}
+	sel := NewSelect("sel", SelectOptions{Items: items})
+	if sel.SelectedIndex() != 1 {
+		t.Fatalf("initial selection = %d, want the first enabled row", sel.SelectedIndex())
+	}
+	sel.SetSelected(2)
+	if sel.SelectedIndex() != 3 {
+		t.Fatalf("SetSelected(disabled) = %d, want the next enabled row", sel.SelectedIndex())
+	}
+	sel.SetSelected(0)
+	if sel.SelectedIndex() != 1 {
+		t.Fatalf("SetSelected(first disabled) = %d, want the row after it", sel.SelectedIndex())
+	}
+	sel.SetItems([]SelectItem{{ID: "h", Label: "header", Disabled: true}})
+	if sel.SelectedIndex() != 0 {
+		t.Fatalf("a list of only disabled rows keeps the first row selected, got %d", sel.SelectedIndex())
+	}
+}
