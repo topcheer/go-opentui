@@ -63,3 +63,46 @@ func TestSelectMaxVisibleWindowFollowsSelection(t *testing.T) {
 		t.Fatalf("select height after window change %d want 4", sel.Node.Bounds.H)
 	}
 }
+
+// A list pane that grows or shrinks (terminal resize, taller dialog) re-windows
+// the Select through SetMaxVisible; the selection must stay in view.
+func TestSelectSetMaxVisibleRewindowsAroundSelection(t *testing.T) {
+	items := make([]SelectItem, 12)
+	for i := range items {
+		items[i] = SelectItem{ID: itoa(i), Label: "item-" + itoa(i)}
+	}
+	sel := NewSelect("sel", SelectOptions{Items: items, MaxVisible: 4})
+	wrap := core.NewNode("wrap")
+	wrap.Style.Direction = core.Column
+	wrap.AddChild(sel.Node)
+	layout.Compute(wrap, 20, 20)
+	sel.Node.HandleKey(&core.KeyEvent{Key: core.KeyEnd})
+	if sel.SelectedIndex() != 11 || sel.windowStart != 8 {
+		t.Fatalf("precondition selected=%d start=%d", sel.SelectedIndex(), sel.windowStart)
+	}
+
+	sel.SetMaxVisible(8)
+	layout.Compute(wrap, 20, 20)
+	if sel.Node.Bounds.H != 8 || len(sel.Node.ChildNodes) != 8 || sel.windowStart != 4 || sel.SelectedIndex() != 11 {
+		t.Fatalf("grown window h=%d rows=%d start=%d selected=%d", sel.Node.Bounds.H, len(sel.Node.ChildNodes), sel.windowStart, sel.SelectedIndex())
+	}
+
+	sel.SetMaxVisible(3)
+	layout.Compute(wrap, 20, 20)
+	if sel.Node.Bounds.H != 3 || len(sel.Node.ChildNodes) != 3 || sel.windowStart != 9 || sel.SelectedIndex() != 11 {
+		t.Fatalf("shrunk window h=%d rows=%d start=%d selected=%d", sel.Node.Bounds.H, len(sel.Node.ChildNodes), sel.windowStart, sel.SelectedIndex())
+	}
+
+	sel.SetMaxVisible(0)
+	if len(sel.Node.ChildNodes) != 12 || sel.windowStart != 0 || sel.SelectedIndex() != 11 {
+		t.Fatalf("zero must show every row: rows=%d start=%d selected=%d", len(sel.Node.ChildNodes), sel.windowStart, sel.SelectedIndex())
+	}
+
+	// Negative clamps to zero and a repeated value is a no-op (rows keep their identity).
+	first := sel.Node.ChildNodes[0]
+	sel.SetMaxVisible(-1)
+	sel.SetMaxVisible(0)
+	if len(sel.Node.ChildNodes) != 12 || sel.Node.ChildNodes[0] != first {
+		t.Fatalf("repeated bound must not rebuild: rows=%d", len(sel.Node.ChildNodes))
+	}
+}

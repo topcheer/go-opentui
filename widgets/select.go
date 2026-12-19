@@ -72,6 +72,20 @@ func (s *Select) SetItems(items []SelectItem) {
 	s.rebuild()
 }
 
+// SetMaxVisible bounds the rendered rows to n (zero shows every item) and
+// re-windows around the current selection. Call it when the space available to
+// the Select changes so the list fills its pane instead of a fixed row count.
+func (s *Select) SetMaxVisible(n int) {
+	if n < 0 {
+		n = 0
+	}
+	if n == s.maxVisible {
+		return
+	}
+	s.maxVisible = n
+	s.rebuild()
+}
+
 func (s *Select) SelectedIndex() int {
 	return s.selected
 }
