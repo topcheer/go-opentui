@@ -166,6 +166,13 @@ Status: done. Added `widgets.Toast` (bordered, wrapping, click-to-dismiss, idemp
 
 Status: done. Added `widgets.RichText` (`Span{Text, Style, Link}` runs laid out with the shared `richLine` wrapper, `\n` paragraph breaks, word/char wrap or ellipsis truncation, `HeightFor(width)` matching draw, `LinkAt`), `widgets.TextTable.CellStyles`/`SetCellStyles` (row/column styles applied over `Style`, zero value falls back, layout unchanged), and `CodeBlock` additions (`LineNumberStart`, `json` language family with object keys in keyword style). Tests cover span styling across wrapping/CJK widths, height parity, truncation, cache invalidation and link hit-testing; cell style fallback/apply/cache; JSON key/number/URL-in-string handling and gutter start. Storybook gained a `rich_text` fixture (10 goldens).
 
+### P1-10 Anchored floating dropdown (done)
+
+- One generic dropdown for every "trigger opens a list" surface (sidebar history, status-bar pickers, row menus) instead of per-surface inline lists or centered dialogs.
+- Anchored to the trigger, keyboard/mouse parity with `Select`, modal layer semantics shared with `Dialog`.
+
+Status: done. Added `widgets.Dropdown` (`DropdownOptions{Items, Width, MinWidth, MaxVisible, Align, SelectedIndex, styles, OnSelect, OnClose}`): a transparent layer root that catches outside clicks plus an absolutely positioned bordered panel hosting a `Select`; `Open(anchor, screenW, screenH)` positions it from the anchor's bounds (below, flip above, shrink rows, clamp), `Root.OnLayoutFunc` re-places the panel on every layout pass so it tracks resizes, `Close` is idempotent and runs `OnClose` once; Esc/Tab close through `rootKey`. `opentui.App.ShowDropdown(d, anchor)` opens and pushes it with `LayerOptions{Focus: Select.Node, Close: d.Close}`. `Select.VisibleRows()` exposes the window size. Tests: placement below/flip/shrink/clamp/right-align, re-anchor on resize, pick/outside/Esc/Tab close with focus restoration through the app layer stack. Storybook gained a `dropdown` fixture (11 goldens).
+
 ## Phase 2 — ggcode `internal/tui2` shell spike
 
 ### P2-1 Flag and shell

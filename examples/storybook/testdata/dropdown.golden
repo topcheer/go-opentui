@@ -1,0 +1,49 @@
+go-opentui snapshot 72x24
+00| go-opentui storybook           4 · Dropdown anchored under its trigger |
+00~ 0-1 fg=default bg=#262626; 1-21 fg=#00afff bg=#262626 bold; 21-32 fg=default bg=#262626; 32-71 fg=#d0d0d0 bg=#262626; 71-72 fg=default bg=#262626
+01|                                                                        |
+01~ 0-72 fg=default bg=#1c1c1c
+02|                                                                        |
+02~ 0-72 fg=default bg=#1c1c1c
+03|     History ▾                                                          |
+03~ 0-4 fg=default bg=#1c1c1c; 4-15 fg=#d0d0d0 bg=#262626; 15-70 fg=default bg=#262626; 70-72 fg=default bg=#1c1c1c
+04|    ╭──────────────────────────────────────────╮                        |
+04~ 0-4 fg=default bg=#1c1c1c; 4-48 fg=#00afff bg=#303030; 48-72 fg=default bg=#1c1c1c
+05|    │ tui2 tool rendering  today · glm-5.3     │                        |
+05~ 0-4 fg=default bg=#1c1c1c; 4-5 fg=#00afff bg=#303030; 5-6 fg=default bg=#005faf; 6-25 fg=#d0d0d0 bg=#005faf; 25-27 fg=default bg=#005faf; 27-42 fg=#8a8a8a bg=#005faf; 42-47 fg=default bg=#005faf; 47-48 fg=#00afff bg=#303030; 48-72 fg=default bg=#1c1c1c
+06|    │ opentui dropdown widget  today · glm-5.3 │                        |
+06~ 0-4 fg=default bg=#1c1c1c; 4-5 fg=#00afff bg=#303030; 5-6 fg=default bg=#303030; 6-29 fg=#d0d0d0 bg=#303030; 29-31 fg=default bg=#303030; 31-46 fg=#8a8a8a bg=#303030; 46-47 fg=default bg=#303030; 47-48 fg=#00afff bg=#303030; 48-72 fg=default bg=#1c1c1c
+07|    │ CI flake triage  yesterday · glm-5.2     │                        |
+07~ 0-4 fg=default bg=#1c1c1c; 4-5 fg=#00afff bg=#303030; 5-6 fg=default bg=#303030; 6-21 fg=#d0d0d0 bg=#303030; 21-23 fg=default bg=#303030; 23-42 fg=#8a8a8a bg=#303030; 42-47 fg=default bg=#303030; 47-48 fg=#00afff bg=#303030; 48-72 fg=default bg=#1c1c1c
+08|    │ release v0.4.8  Dec 18 · glm-5.2         │                        |
+08~ 0-4 fg=default bg=#1c1c1c; 4-5 fg=#00afff bg=#303030; 5-6 fg=default bg=#303030; 6-20 fg=#d0d0d0 bg=#303030 dim; 20-22 fg=default bg=#303030; 22-38 fg=#8a8a8a bg=#303030; 38-47 fg=default bg=#303030; 47-48 fg=#00afff bg=#303030; 48-72 fg=default bg=#1c1c1c
+09|    ╰──────────────────────────────────────────╯                        |
+09~ 0-4 fg=default bg=#1c1c1c; 4-48 fg=#00afff bg=#303030; 48-72 fg=default bg=#1c1c1c
+10|                                                                        |
+10~ 0-72 fg=default bg=#1c1c1c
+11|                                                                        |
+11~ 0-72 fg=default bg=#1c1c1c
+12|                                                                        |
+12~ 0-72 fg=default bg=#1c1c1c
+13|                                                                        |
+13~ 0-72 fg=default bg=#1c1c1c
+14|                                                                        |
+14~ 0-72 fg=default bg=#1c1c1c
+15|                                                                        |
+15~ 0-72 fg=default bg=#1c1c1c
+16|                                                                        |
+16~ 0-72 fg=default bg=#1c1c1c
+17|                                                                        |
+17~ 0-72 fg=default bg=#1c1c1c
+18|                                                                        |
+18~ 0-72 fg=default bg=#1c1c1c
+19|                                                                        |
+19~ 0-72 fg=default bg=#1c1c1c
+20|                                                                        |
+20~ 0-72 fg=default bg=#1c1c1c
+21|                                                                        |
+21~ 0-72 fg=default bg=#1c1c1c
+22|                                                                        |
+22~ 0-72 fg=default bg=#1c1c1c
+23| ctrl+n/p next/prev · 1-11 jump · tab focus · ctrl+q quit               |
+23~ 0-1 fg=default bg=#262626; 1-57 fg=#8a8a8a bg=#262626; 57-72 fg=default bg=#262626

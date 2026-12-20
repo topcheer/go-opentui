@@ -90,6 +90,13 @@ func (s *Select) SelectedIndex() int {
 	return s.selected
 }
 
+// VisibleRows reports how many rows the current window renders: every item,
+// or MaxVisible when the list is longer.
+func (s *Select) VisibleRows() int {
+	start, end := s.windowRange()
+	return end - start
+}
+
 func (s *Select) SelectedItem() (SelectItem, bool) {
 	if s.selected < 0 || s.selected >= len(s.Items) {
 		return SelectItem{}, false

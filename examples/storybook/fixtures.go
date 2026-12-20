@@ -55,6 +55,7 @@ func newFixtures() []fixture {
 		textFixture(th),
 		selectFixture(th),
 		dialogFixture(th),
+		dropdownFixture(th),
 		virtualListFixture(th),
 		textareaFixture(th),
 		markdownFixture(th),
@@ -137,6 +138,48 @@ func dialogFixture(th storyTheme) fixture {
 		ID:    "dialog",
 		Title: "Dialog card",
 		Build: func(storyTheme) *core.Node { return dlg.Root },
+	}
+}
+
+func dropdownFixture(th storyTheme) fixture {
+	stage := core.NewNode("fixture.dropdown.stage")
+	stage.Style.Direction = core.Column
+	stage.Style.Width = core.Percent(100)
+	stage.Style.Height = core.Px(12)
+	stage.ClipChildren = true
+	trigger := widgets.NewButton("fixture.dropdown.trigger", widgets.ButtonOptions{
+		Label: " History ▾ ",
+		Style: core.Style{Fg: th.text, Bg: th.panel},
+		Hover: core.Style{Fg: th.accent, Bg: th.panel},
+	})
+	trigger.Node.Style.Margin.Left = 2
+	trigger.Node.Style.Margin.Top = 1
+	stage.AddChild(trigger.Node)
+	d := widgets.NewDropdown(widgets.DropdownOptions{
+		ID:    "fixture.dropdown",
+		Width: 44,
+		Items: []widgets.SelectItem{
+			{ID: "s1", Label: "tui2 tool rendering", Description: "today · glm-5.3"},
+			{ID: "s2", Label: "opentui dropdown widget", Description: "today · glm-5.3"},
+			{ID: "s3", Label: "CI flake triage", Description: "yesterday · glm-5.2"},
+			{ID: "s4", Label: "release v0.4.8", Description: "Dec 18 · glm-5.2", Disabled: true},
+		},
+		Style:         core.Style{Bg: th.surface, Fg: th.text},
+		BorderStyle:   core.Style{Fg: th.accent},
+		SelectedStyle: core.Style{Bg: th.accentBg, Fg: th.text},
+		HoverStyle:    core.Style{Bg: th.panel},
+		Description:   core.Style{Fg: th.muted},
+	})
+	d.Root.Style.Position = core.PositionAbsolute
+	stage.AddChild(d.Root)
+	// The panel anchors itself on the first layout pass, once the trigger
+	// has bounds.
+	d.Open(trigger.Node, 0, 0)
+	return fixture{
+		ID:    "dropdown",
+		Title: "Dropdown anchored under its trigger",
+		Build: func(storyTheme) *core.Node { return stage },
+		Focus: func(app *opentui.App) { app.Focus(d.Select.Node) },
 	}
 }
 

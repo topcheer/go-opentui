@@ -68,6 +68,7 @@ This is an architectural gap, not a missing handler.
 | Input editing | medium | done (single line) |
 | Multi-line Textarea | medium | done (hard newlines, no soft wrap yet) |
 | Dialogs/overlays + backdrop semantics | low | done |
+| Anchored floating dropdown (menu/picker) | low | done (`widgets.Dropdown`, `App.ShowDropdown`) |
 | Keymap shared by mouse/keyboard | low | done |
 | Virtualized lists | medium | done (variable heights, visible-only rows; incremental append pending) |
 | Markdown/code/diff rendering | medium/high | planned |
@@ -100,7 +101,7 @@ Layout currently recomputes on every render. That is fine for the demo and for s
 core/       Rect/Insets/Color/Style, LayoutStyle, Buffer, Node, events, keys
 layout/     flex measurement + placement
 textutil/   grapheme width, word/char wrapping, truncation
-widgets/    Text, Box, Button, Card, ScrollBox, Input, Select, Dialog
+widgets/    Text, Box, Button, Card, ScrollBox, Input, Select, Dialog, Dropdown
 keymap/     keyboard command registry shared by mouse handlers
 opentui/    App (tcell loop), mouse state machine, focus, blit, conversions
 examples/chat  interactive proof: sidebar navigation, transcript, palette, dialogs
