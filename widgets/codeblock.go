@@ -13,18 +13,21 @@ import (
 // embedded inside Markdown. Zero-valued style fields fall back to sensible
 // derivations of Style.
 type CodeBlockOptions struct {
-	Code             string
-	Language         string
-	Style            core.Style
-	Background       core.Color
-	LabelStyle       core.Style
-	LineNumberStyle  core.Style
-	KeywordStyle     core.Style
-	StringStyle      core.Style
-	CommentStyle     core.Style
-	NumberStyle      core.Style
-	HideLabel        bool
-	LineNumbers      bool
+	Code            string
+	Language        string
+	Style           core.Style
+	Background      core.Color
+	LabelStyle      core.Style
+	LineNumberStyle core.Style
+	KeywordStyle    core.Style
+	StringStyle     core.Style
+	CommentStyle    core.Style
+	NumberStyle     core.Style
+	HideLabel       bool
+	LineNumbers     bool
+	// LineNumberStart is the number shown for the first line when LineNumbers is
+	// on (default 1).
+	LineNumberStart  int
 	Truncate         bool
 	DisableHighlight bool
 	Padding          core.Insets
@@ -45,6 +48,7 @@ type CodeBlock struct {
 	NumberStyle      core.Style
 	HideLabel        bool
 	LineNumbers      bool
+	LineNumberStart  int
 	Truncate         bool
 	DisableHighlight bool
 	Padding          core.Insets
@@ -70,6 +74,7 @@ func NewCodeBlock(id string, opts CodeBlockOptions) *CodeBlock {
 		NumberStyle:      opts.NumberStyle,
 		HideLabel:        opts.HideLabel,
 		LineNumbers:      opts.LineNumbers,
+		LineNumberStart:  opts.LineNumberStart,
 		Truncate:         opts.Truncate,
 		DisableHighlight: opts.DisableHighlight,
 		Padding:          opts.Padding,
@@ -117,6 +122,7 @@ func (c *CodeBlock) options() CodeBlockOptions {
 		NumberStyle:      c.NumberStyle,
 		HideLabel:        c.HideLabel,
 		LineNumbers:      c.LineNumbers,
+		LineNumberStart:  c.LineNumberStart,
 		Truncate:         c.Truncate,
 		DisableHighlight: c.DisableHighlight,
 		Padding:          c.Padding,
@@ -219,8 +225,12 @@ func layoutCodeBlock(opts CodeBlockOptions, width int) []richLine {
 	}
 
 	lineNoW := 0
+	lineStart := opts.LineNumberStart
+	if lineStart <= 0 {
+		lineStart = 1
+	}
 	if opts.LineNumbers {
-		lineNoW = len(strconv.Itoa(max(1, len(rawLines))))
+		lineNoW = len(strconv.Itoa(max(1, lineStart+len(rawLines)-1)))
 	}
 	gutterW := 0
 	if opts.LineNumbers {
@@ -265,7 +275,7 @@ func layoutCodeBlock(opts CodeBlockOptions, width int) []richLine {
 			gl := leadingSpaces(pad.Left)
 			if opts.LineNumbers {
 				if ci == 0 {
-					gl = append(gl, glyphsFromText(fmt.Sprintf("%*d ", lineNoW, i+1), numSt, "")...)
+					gl = append(gl, glyphsFromText(fmt.Sprintf("%*d ", lineNoW, lineStart+i), numSt, "")...)
 				} else {
 					gl = append(gl, leadingSpaces(gutterW)...)
 				}
@@ -333,6 +343,8 @@ func langFamily(lang string) string {
 		return "markup"
 	case "lua":
 		return "lua"
+	case "json":
+		return "json"
 	default:
 		return lang
 	}
@@ -435,6 +447,9 @@ var codeKeywords = map[string]map[string]bool{
 		"local": true, "nil": true, "not": true, "or": true, "repeat": true, "return": true,
 		"then": true, "true": true, "until": true, "while": true,
 	},
+	"json": {
+		"true": true, "false": true, "null": true,
+	},
 }
 
 func keywordsFor(lang string) map[string]bool {
@@ -498,7 +513,13 @@ func highlightCodeLine(line string, tok codeTokenStyles) []richGlyph {
 				}
 				j++
 			}
-			out = append(out, glyphsFromText(string(rs[i:j]), tok.str, "")...)
+			// JSON object keys are strings followed by a colon: colour them like
+			// keywords so a document's structure reads at a glance.
+			st := tok.str
+			if fam == "json" && isJSONKeyFollow(rs, j) {
+				st = tok.keyword
+			}
+			out = append(out, glyphsFromText(string(rs[i:j]), st, "")...)
 			i = j
 			continue
 		}
@@ -553,6 +574,22 @@ func matchCommentPrefix(rs []rune, i int, prefixes []string) int {
 		}
 	}
 	return 0
+}
+
+// isJSONKeyFollow reports whether the text after a closing quote (at index j)
+// is only spaces and then a colon, i.e. the string was an object key.
+func isJSONKeyFollow(rs []rune, j int) bool {
+	for ; j < len(rs); j++ {
+		switch rs[j] {
+		case ' ', '\t':
+			continue
+		case ':':
+			return true
+		default:
+			return false
+		}
+	}
+	return false
 }
 
 func isCodeIdentStart(r rune) bool {

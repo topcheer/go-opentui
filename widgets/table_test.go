@@ -107,3 +107,48 @@ func TestTextTableSetRowsInvalidatesCache(t *testing.T) {
 		t.Fatalf("natural width %d too small", w)
 	}
 }
+
+func TestTextTableCellStyles(t *testing.T) {
+	ok := core.Style{Fg: core.Palette(71)}
+	base := core.Style{Fg: core.Palette(252)}
+	table := NewTextTable("table", TextTableOptions{
+		Headers:    []string{"id", "state"},
+		Rows:       [][]string{{"sa-1", "running"}, {"sa-2", "done"}},
+		CellStyles: [][]core.Style{{}, {core.Style{}, ok}},
+		Style:      base,
+	})
+	const width = 20
+	buf, lines := renderNodeLines(table.Node, width, 3)
+	if got := strings.TrimRight(lines[1], " "); got != "sa-1  running" {
+		t.Fatalf("row %q", got)
+	}
+	// Column 0 is "sa-1" (4 wide) + gap 2 → "state" starts at x=6. Row 0 has
+	// no explicit style and keeps the base colour; row 1's state cell is
+	// coloured; the header keeps its bold style.
+	if c := buf.Cells[1*width+6].Style; c.Fg != base.Fg {
+		t.Fatalf("fallback cell %+v, want base fg %v", c, base.Fg)
+	}
+	if c := buf.Cells[2*width+6].Style; c.Fg != ok.Fg {
+		t.Fatalf("styled cell %+v, want fg %v", c, ok.Fg)
+	}
+	if c := buf.Cells[2*width+0].Style; c.Fg != base.Fg {
+		t.Fatalf("unstyled cell in a styled row %+v", c)
+	}
+	if !buf.Cells[0].Style.Bold {
+		t.Fatal("header lost its bold style")
+	}
+	// Styles never change layout, and SetCellStyles invalidates the cache.
+	plain := NewTextTable("plain", TextTableOptions{Headers: []string{"id", "state"}, Rows: table.Rows})
+	if plain.HeightFor(width) != table.HeightFor(width) {
+		t.Fatalf("styled height %d != plain %d", table.HeightFor(width), plain.HeightFor(width))
+	}
+	warn := core.Style{Fg: core.Palette(214)}
+	table.SetCellStyles([][]core.Style{{core.Style{}, warn}, {}})
+	buf, _ = renderNodeLines(table.Node, width, 3)
+	if c := buf.Cells[1*width+6].Style; c.Fg != warn.Fg {
+		t.Fatalf("SetCellStyles not applied: %+v", c)
+	}
+	if c := buf.Cells[2*width+6].Style; c.Fg != base.Fg {
+		t.Fatalf("SetCellStyles left a stale cell: %+v", c)
+	}
+}

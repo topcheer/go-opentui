@@ -19,6 +19,9 @@ type TextTableOptions struct {
 	Align       []TextAlign
 	Gap         int
 	Padding     core.Insets
+	// CellStyles optionally styles individual cells; row i, column j. A zero
+	// style falls back to Style. Height is unaffected.
+	CellStyles [][]core.Style
 }
 
 // TextTable renders rows of text in aligned, wrapping columns. HeightFor
@@ -33,6 +36,7 @@ type TextTable struct {
 	Align       []TextAlign
 	Gap         int
 	Padding     core.Insets
+	CellStyles  [][]core.Style
 
 	cacheW  int
 	cacheOK bool
@@ -49,6 +53,7 @@ func NewTextTable(id string, opts TextTableOptions) *TextTable {
 		Align:       opts.Align,
 		Gap:         opts.Gap,
 		Padding:     opts.Padding,
+		CellStyles:  opts.CellStyles,
 	}
 	t.Node.MeasureFunc = t.measure
 	t.Node.DrawFunc = t.draw
@@ -62,6 +67,13 @@ func (t *TextTable) SetHeaders(headers []string) {
 
 func (t *TextTable) SetRows(rows [][]string) {
 	t.Rows = rows
+	t.Invalidate()
+}
+
+// SetCellStyles replaces the per-cell styles (row i, column j). Call it after
+// SetRows so the two stay aligned.
+func (t *TextTable) SetCellStyles(styles [][]core.Style) {
+	t.CellStyles = styles
 	t.Invalidate()
 }
 
@@ -93,6 +105,7 @@ func (t *TextTable) options() TextTableOptions {
 		Align:       t.Align,
 		Gap:         t.effectiveGap(),
 		Padding:     t.Padding,
+		CellStyles:  t.CellStyles,
 	}
 }
 
@@ -279,13 +292,18 @@ func layoutTextTable(opts TextTableOptions, width int) []richLine {
 	widths := allocateTableWidths(natural, gap, width)
 
 	var out []richLine
-	addRow := func(cells []string, style core.Style) {
+	addRow := func(cells []string, style core.Style, cellStyles []core.Style) {
 		wrapped := make([][]string, cols)
 		height := 1
+		cellStyle := make([]core.Style, cols)
 		for c := 0; c < cols; c++ {
 			text := ""
 			if c < len(cells) {
 				text = cells[c]
+			}
+			cellStyle[c] = style
+			if c < len(cellStyles) && styleSet(cellStyles[c]) {
+				cellStyle[c] = applyStyle(style, cellStyles[c])
 			}
 			w := max(1, widths[c])
 			wrapped[c] = textutil.Wrap(text, w, textutil.WrapWord)
@@ -317,12 +335,13 @@ func layoutTextTable(opts TextTableOptions, width int) []richLine {
 					left = pad / 2
 					right = pad - left
 				}
+				st := cellStyle[c]
 				if left > 0 {
-					gl = append(gl, glyphsFromText(strings.Repeat(" ", left), style, "")...)
+					gl = append(gl, glyphsFromText(strings.Repeat(" ", left), st, "")...)
 				}
-				gl = append(gl, glyphsFromText(part, style, "")...)
+				gl = append(gl, glyphsFromText(part, st, "")...)
 				if right > 0 {
-					gl = append(gl, glyphsFromText(strings.Repeat(" ", right), style, "")...)
+					gl = append(gl, glyphsFromText(strings.Repeat(" ", right), st, "")...)
 				}
 				if c < cols-1 && gap > 0 {
 					gl = append(gl, glyphsFromText(strings.Repeat(" ", gap), style, "")...)
@@ -336,10 +355,14 @@ func layoutTextTable(opts TextTableOptions, width int) []richLine {
 		}
 	}
 	if len(opts.Headers) > 0 {
-		addRow(opts.Headers, headerStyle)
+		addRow(opts.Headers, headerStyle, nil)
 	}
-	for _, row := range opts.Rows {
-		addRow(row, base)
+	for i, row := range opts.Rows {
+		var cs []core.Style
+		if i < len(opts.CellStyles) {
+			cs = opts.CellStyles[i]
+		}
+		addRow(row, base, cs)
 	}
 	return out
 }

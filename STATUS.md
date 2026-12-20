@@ -83,6 +83,7 @@ Keys in the demo: `Ctrl+P` palette, `Ctrl+N` new session, `Ctrl+L` clear, `Ctrl+
 ### Widgets (`widgets/`)
 
 - `Text`: wrap none/word/char, CJK/emoji widths, truncation, alignment, links.
+- `RichText`: styled `Span`s flowing on one line (muted label + coloured value, links), `\n` paragraph breaks, word/char wrapping or ellipsis truncation, `SetSpans/SetStyle/SetWrap/SetTruncate/Invalidate`, `HeightFor(width)` matching draw and `LinkAt` hit-testing — the primitive for transcript rows that mix colours on one line.
 - `Box`: background and rounded border.
 - `Button`: label, hover style, click.
 - `Card`: hover/click container.
@@ -93,9 +94,9 @@ Keys in the demo: `Ctrl+P` palette, `Ctrl+N` new session, `Ctrl+L` clear, `Ctrl+
 - `VirtualList`: variable-height items, only visible rows built, sticky bottom, wheel, draggable scrollbar, `ScrollToIndex`, `Reload` for content replacement, incremental append measurement, per-width height caches (bounded), `ItemChanged(index)` single-row re-measure, `Refresh(index)` to rebuild one streaming/expanded row without resetting scroll offset, and `ScrollBy(delta)` for keyboard paging.
 - `Textarea`: multi-line editor, min/max visible lines, soft wrap (space-preferred + CJK char breaks) with visual-line up/down navigation and vertical scrolling, `NoWrap` horizontal scroll mode, dynamic height sync while typing, click mapping, Enter policy (`EnterSubmits`), `Ctrl+J` newline, submit/cancel.
 - `Markdown`: block parser (headings, paragraphs, bullet/ordered lists, blockquotes, fenced code blocks, horizontal rules), inline spans (`**bold**`, `*italic*`, `` `code` ``, links, autolinks, bare URLs, escapes), CJK word/char wrapping, `HeightFor(width)` / `MarkdownHeight` for virtualization, clickable links through `OnLink` + buffer link metadata.
-- `CodeBlock`: language label, background fill, optional line numbers, tabs expansion, char wrapping or truncation, simple keyword/string/comment/number token coloring, `HeightFor(width)`.
+- `CodeBlock`: language label, background fill, optional line numbers (`LineNumberStart` for an offset gutter), tabs expansion, char wrapping or truncation, simple keyword/string/comment/number token coloring (plus a `json` family: object keys in keyword style, `true/false/null` keywords), `HeightFor(width)`.
 - `Diff`: unified-diff viewer with file/meta/hunk/add/del/context styling, optional char wrapping or ellipsis truncation, padding, `SetText`, `Invalidate`, and `HeightFor(width)` for virtualization.
-- `TextTable`: aligned columns with headers, per-column alignment, word/CJK wrapping, widest-column shrinking, `SetHeaders/SetRows/Invalidate`, and `HeightFor(width)` matching draw.
+- `TextTable`: aligned columns with headers, per-column alignment, word/CJK wrapping, widest-column shrinking, optional per-cell styles (`CellStyles` / `SetCellStyles`, zero value falls back to `Style`, layout unaffected), `SetHeaders/SetRows/Invalidate`, and `HeightFor(width)` matching draw.
 - `LineNumber`: standalone right-aligned gutter (`Start`, `Count`, `Current` highlight, custom `Separator`) with `HeightFor(width)` returning the line count.
 - `Spinner`: one-line frame + optional label, braille frames by default, wrapping `SetFrame`, `Advance`, `HeightFor(width)` = 1; passive (drive it with `App.AddTicker`).
 - `Meter`: one-line progress/usage bar (`Value` clamped 0..1, `Label`, `Text`/`ShowPercent`, custom fill/empty runes, fill/track styles), CJK/truncation aware, `HeightFor(width)` = 1, `SetValue/SetLabel/SetText` in-place updates.

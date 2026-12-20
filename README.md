@@ -49,6 +49,7 @@ This repository is an MVP / foundation, not a finished OpenTUI port. What works 
 | tcell backend + simulation tests | done |
 | Markdown / code rendering | done |
 | Diff / table / standalone line numbers / usage meter | done |
+| Rich text (styled spans, links, wrapping) | done |
 | Text selection / copy | done |
 | Clipboard paste / toast / spinner | done |
 | Golden snapshots + storybook | done |

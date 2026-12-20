@@ -1,0 +1,49 @@
+go-opentui snapshot 72x24
+00| go-opentui storybook     9 · RichText styled spans, links and wrapping |
+00~ 0-1 fg=default bg=#262626; 1-21 fg=#00afff bg=#262626 bold; 21-26 fg=default bg=#262626; 26-71 fg=#d0d0d0 bg=#262626; 71-72 fg=default bg=#262626
+01|                                                                        |
+01~ 0-72 fg=default bg=#1c1c1c
+02|  Status running · 7m45s                                                |
+02~ 0-2 fg=default bg=#1c1c1c; 2-9 fg=#8a8a8a bg=#1c1c1c; 9-16 fg=#00afff bg=#1c1c1c bold; 16-24 fg=#8a8a8a bg=#1c1c1c; 24-72 fg=default bg=#1c1c1c
+03|  29f71375 release(ios): 1.0.162 (2026120703) — explicit-modules-off    |
+03~ 0-2 fg=default bg=#1c1c1c; 2-10 fg=#00afff bg=#1c1c1c; 10-68 fg=#d0d0d0 bg=#1c1c1c; 68-72 fg=default bg=#1c1c1c
+04|  build                                                                 |
+04~ 0-2 fg=default bg=#1c1c1c; 2-7 fg=#d0d0d0 bg=#1c1c1c; 7-72 fg=default bg=#1c1c1c
+05|  docs: https://opentui.dev 中文说明与 emoji 🌈 that wraps when the     |
+05~ 0-2 fg=default bg=#1c1c1c; 2-8 fg=#8a8a8a bg=#1c1c1c; 8-27 fg=#00afff bg=#1c1c1c underline; 27-67 fg=#d0d0d0 bg=#1c1c1c; 67-72 fg=default bg=#1c1c1c
+06|  storybook frame is narrow                                             |
+06~ 0-2 fg=default bg=#1c1c1c; 2-27 fg=#d0d0d0 bg=#1c1c1c; 27-72 fg=default bg=#1c1c1c
+07|                                                                        |
+07~ 0-72 fg=default bg=#1c1c1c
+08|                                                                        |
+08~ 0-72 fg=default bg=#1c1c1c
+09|                                                                        |
+09~ 0-72 fg=default bg=#1c1c1c
+10|                                                                        |
+10~ 0-72 fg=default bg=#1c1c1c
+11|                                                                        |
+11~ 0-72 fg=default bg=#1c1c1c
+12|                                                                        |
+12~ 0-72 fg=default bg=#1c1c1c
+13|                                                                        |
+13~ 0-72 fg=default bg=#1c1c1c
+14|                                                                        |
+14~ 0-72 fg=default bg=#1c1c1c
+15|                                                                        |
+15~ 0-72 fg=default bg=#1c1c1c
+16|                                                                        |
+16~ 0-72 fg=default bg=#1c1c1c
+17|                                                                        |
+17~ 0-72 fg=default bg=#1c1c1c
+18|                                                                        |
+18~ 0-72 fg=default bg=#1c1c1c
+19|                                                                        |
+19~ 0-72 fg=default bg=#1c1c1c
+20|                                                                        |
+20~ 0-72 fg=default bg=#1c1c1c
+21|                                                                        |
+21~ 0-72 fg=default bg=#1c1c1c
+22|                                                                        |
+22~ 0-72 fg=default bg=#1c1c1c
+23| ctrl+n/p next/prev · 1-10 jump · tab focus · ctrl+q quit               |
+23~ 0-1 fg=default bg=#262626; 1-57 fg=#8a8a8a bg=#262626; 57-72 fg=default bg=#262626

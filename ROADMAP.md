@@ -158,6 +158,14 @@ Status: done. Added `widgets.Diff` (unified diff text: metadata/file headers bol
 
 Status: done. Added `widgets.Toast` (bordered, wrapping, click-to-dismiss, idempotent `Dismiss`), `opentui.App.ShowToast/DismissToast/ClearToasts/ToastCount` (top-right stacked overlay above layers, click hit-test priority, auto-dismiss via ticker, sticky with negative Duration), `widgets.Spinner` (passive frame advance + `HeightFor`), and `App.AddTicker(interval, fn)` with a timer-armed run loop that only renders when callbacks mark nodes dirty. Clipboard moved to `opentui/clipboard.go` with `App.CopyText` (tcell OSC52 + platform fallback + status toast), `App.PasteText` (replays runes as paste events; Input maps newlines to spaces, Textarea preserves them), `App.RequestPaste` (platform read first, tcell OSC52 query fallback), clipboard-event handling, and `Ctrl+V` paste shortcut. Tests cover overlays/click/stacking/auto-dismiss, ticker stop/spinner advance, and copy/paste feedback including the simulation clipboard path.
 
+### P1-9 Rich text, table cell styles, JSON highlighting (done)
+
+- Styled spans on one line for transcript rows (muted label + coloured value, links).
+- Per-cell table styles for status colouring in list renders.
+- JSON syntax family and an offset line-number gutter for file-read rows.
+
+Status: done. Added `widgets.RichText` (`Span{Text, Style, Link}` runs laid out with the shared `richLine` wrapper, `\n` paragraph breaks, word/char wrap or ellipsis truncation, `HeightFor(width)` matching draw, `LinkAt`), `widgets.TextTable.CellStyles`/`SetCellStyles` (row/column styles applied over `Style`, zero value falls back, layout unchanged), and `CodeBlock` additions (`LineNumberStart`, `json` language family with object keys in keyword style). Tests cover span styling across wrapping/CJK widths, height parity, truncation, cache invalidation and link hit-testing; cell style fallback/apply/cache; JSON key/number/URL-in-string handling and gutter start. Storybook gained a `rich_text` fixture (10 goldens).
+
 ## Phase 2 — ggcode `internal/tui2` shell spike
 
 ### P2-1 Flag and shell

@@ -60,6 +60,7 @@ func newFixtures() []fixture {
 		markdownFixture(th),
 		diffFixture(th),
 		tableFixture(th),
+		richTextFixture(th),
 		lineNumbersFixture(th),
 	}
 }
@@ -257,6 +258,32 @@ func tableFixture(th storyTheme) fixture {
 		ID:    "text_table",
 		Title: "TextTable alignment and wrapping",
 		Build: func(storyTheme) *core.Node { return table.Node },
+	}
+}
+
+func richTextFixture(th storyTheme) fixture {
+	rich := widgets.NewRichText("fixture.richtext", widgets.RichTextOptions{
+		Style: core.Style{Fg: th.text},
+		Spans: []widgets.Span{
+			{Text: "Status ", Style: core.Style{Fg: th.muted}},
+			{Text: "running", Style: core.Style{Fg: th.accent, Bold: true}},
+			{Text: " \u00b7 ", Style: core.Style{Fg: th.muted}},
+			{Text: "7m45s", Style: core.Style{Fg: th.muted}},
+			{Text: "\n"},
+			{Text: "29f71375", Style: core.Style{Fg: th.accent}},
+			{Text: " release(ios): 1.0.162 (2026120703) \u2014 explicit-modules-off build"},
+			{Text: "\n"},
+			{Text: "docs: ", Style: core.Style{Fg: th.muted}},
+			{Text: "https://opentui.dev", Style: core.Style{Fg: th.accent, Underline: true}, Link: "https://opentui.dev"},
+			{Text: " \u4e2d\u6587\u8bf4\u660e\u4e0e emoji \U0001F308 that wraps when the storybook frame is narrow"},
+		},
+		Wrap: textutil.WrapWord,
+	})
+	rich.Node.Style.Width = core.Percent(100)
+	return fixture{
+		ID:    "rich_text",
+		Title: "RichText styled spans, links and wrapping",
+		Build: func(storyTheme) *core.Node { return rich.Node },
 	}
 }
 
