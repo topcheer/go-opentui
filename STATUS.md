@@ -1,6 +1,6 @@
 # Status
 
-Snapshot: 2026-12-14
+Snapshot: 2026-12-21
 Repository: `/Volumes/new/ggai/go-opentui`
 Module: `github.com/topcheer/go-opentui`
 Go directive: `1.24.0` (toolchain used: Go 1.27.4)
@@ -79,6 +79,7 @@ Keys in the demo: `Ctrl+P` palette, `Ctrl+N` new session, `Ctrl+L` clear, `Ctrl+
 - Toasts and animation: `App.ShowToast` stacks bordered `widgets.Toast` cards top-right above layers/dialogs (click to dismiss; `DismissToast/ClearToasts/ToastCount`), auto-dismissing via `App.AddTicker` (default 4s, negative `Duration` sticky). `App.AddTicker(interval, fn)` runs callbacks on the run loop with a timer armed only for the next due tick; callbacks render only by marking nodes dirty. `widgets.Spinner` advances frames and pairs with `AddTicker` (see `DefaultSpinnerInterval`).
 - `Options.MouseMotion` (`MouseMotionAll` default, `MouseMotionCell` for drag-only reports) and `App.SetMouseCapture(bool)` runtime toggle for native terminal selection.
 - Terminal title: `Options.Title` sets the initial title before the screen starts, and `App.SetTitle(string)` updates it immediately while running (for model/session context changes).
+- Native images (`widgets.Image`, `App.flushImages`, `imageproto`): after `screen.Show()` the recorded `ImageDraw`s are flushed through Kitty / iTerm2 OSC 1337 / Sixel (`Plan` from `DetectRuntime` or `SetImagePlan`; tmux passthrough wraps each sequence). A frame that only moved an image (every scrolled line) no longer pays for its bytes: the frame signature compares each payload's identity instead of hashing it, header sizes are read once per payload, Sixel payloads are cached per content and size (32 entries), and on terminals with the full Kitty protocol (`Plan.KittyPlace`: kitty, Ghostty, WezTerm, also through tmux) an image is transmitted once under its id and then re-placed with `a=p`; images that left the frame are deleted with `d=i`. Partial Kitty implementations (Warp gets a plan without `KittyPlace`) keep the previous contract: `d=A` plus `a=T` on every changed frame. iTerm2 no longer sleeps 20 ms per image per frame (iTerm2 3.7 renders 30 back-to-back images without it); `OPENTUI_ITERM2_SETTLE_MS=<ms>` restores a pause before the first image of a flush for a terminal build that drops images. `ProbeTmux` also reads the window-scope `allow-passthrough` value, which tmux 3.8 does not print for `-pv`. Tests: `TestAppFlushKittyReplacesInsteadOfResending`, `TestAppFlushKittyForgetsImagesThatLeft`, `TestAppFlushPartialKittyRetransmitsAndDeletesAll`, `TestAppFlushSixelCachesPayload`, `TestAppFlushITerm2SettlesOncePerFlush`, `TestImageDrawSignatureTracksPayloadIdentity`, `TestKittyPlaceOnlyForFullKittyTerminals`. Verified in real kitty 0.51 (transmit once, `a=p` moves the placement, `d=i` removes the images that left) and iTerm2 3.7.11 (30 back-to-back images, no settle).
 
 ### Widgets (`widgets/`)
 
@@ -139,7 +140,7 @@ Keys in the demo: `Ctrl+P` palette, `Ctrl+N` new session, `Ctrl+L` clear, `Ctrl+
 4. **No IME composition UI.** Committed text and paste work (including soft-wrapped CJK input), but an inline pre-edit/composition view is not implemented.
 5. **Layout is whole-tree on dirty frames.** `App` skips layout when the tree is clean and the size is unchanged, but any dirty node still recomputes the whole tree; there is no dirty-subtree cache or viewport culling above VirtualList.
 6. **Dialog content can clip unless opted in.** Cards are clamped to the screen (`MaxWidth/MaxHeight = 100%`); `DialogOptions.ScrollBody` wraps the body in a scrolling `ScrollBox` (wheel + scrollbar), but non-scrolling bodies still cut tall content.
-7. **No media.** No Kitty/Sixel image integration, video, audio, frame buffer, or 3D. tcell can lock a region for sixel but encoding/transport is not implemented.
+7. **Media is images only.** Kitty graphics, iTerm2 inline images and Sixel are implemented (`widgets.Image`, see Runtime); video, audio, frame buffer, and 3D are not. iTerm2 keeps an image's pixels until a later frame draws over them, so a moved image can leave a one-frame ghost when the cell grid did not change (the app's `stickyImageScreen` in ggcode covers its transcript).
 8. **No stable API/version tag or git remote.** Everything is pre-1.0 and may move; publish the module (`git remote` + `v0.x.y` tag) before ggcode can add a clean `require` dependency for Phase 2.
 
 ### Priority 2 — paper cuts / follow-ups

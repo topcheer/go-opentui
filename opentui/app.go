@@ -4,7 +4,9 @@ import (
 	"bytes"
 	"crypto/sha1"
 	"fmt"
+	"image"
 	"os"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -92,6 +94,8 @@ type App struct {
 	imageDraws     []core.ImageDraw
 	imageSignature string
 	imageDrawn     bool
+	imageInfo      map[string]*imageState
+	sixelCache     map[string][]byte
 	imagePlan      *imageproto.Plan
 	imageAutoPlan  *imageproto.Plan
 	imagePlanUsed  imageproto.Plan
@@ -882,6 +886,12 @@ func (a *App) SetImagePlan(plan imageproto.Plan) {
 // flushImages pushes the native image draws collected during the render pass
 // to the terminal after screen.Show(). Only protocols with a working encoder
 // and a TTY are used; otherwise the caller's cell fallback remains in charge.
+//
+// A frame that only moved an image (every scrolled line moves every visible
+// thumbnail) must not pay for its bytes again: the signature compares the
+// payload's identity instead of hashing it, Kitty re-places an image it
+// already holds by id instead of re-transmitting it, Sixel payloads are
+// cached per content and size, and header sizes are read once.
 func (a *App) flushImages() {
 	if a == nil || a.screen == nil {
 		return
@@ -900,83 +910,89 @@ func (a *App) flushImages() {
 			a.imageAutoPlan = &cached
 		}
 	}
-	if !ok || !plan.Protocol.Native() {
+	if !ok || !plan.Protocol.Native() || len(a.imageDraws) == 0 {
 		if a.imageDrawn {
 			a.clearImages()
 		}
+		a.forgetUndrawnImages(nil)
 		return
 	}
-	if len(a.imageDraws) == 0 {
-		if a.imageDrawn {
-			a.clearImages()
-		}
-		return
-	}
-	sig := imageDrawSignature(a.imageDraws)
+	sig := a.imageDrawSignature(a.imageDraws)
 	if a.imageDrawn && sig == a.imageSignature {
 		return
 	}
-	if a.imageDrawn && plan.Protocol == imageproto.Kitty {
-		seq := imageproto.DeleteAll()
+	wrap := func(out []byte) []byte {
 		if plan.TmuxPassthrough {
-			seq = imageproto.WrapTmux(seq)
+			return imageproto.WrapTmux(out)
 		}
-		_, _ = tty.Write(seq)
+		return out
 	}
+	if plan.Protocol == imageproto.Kitty && !plan.KittyPlace {
+		// A partial Kitty implementation (Warp): clear and re-transmit, as
+		// before; display-again and delete-by-id are not relied upon.
+		_, _ = tty.Write(wrap(imageproto.DeleteAll()))
+		for _, st := range a.imageInfo {
+			st.loaded = false
+		}
+	}
+	a.forgetUndrawnImages(a.imageDraws)
 	cellW, cellH := 8, 16
 	if ws, err := tty.WindowSize(); err == nil {
 		if cw, ch := ws.CellDimensions(); cw > 0 && ch > 0 {
 			cellW, cellH = cw, ch
 		}
 	}
+	firstITerm2 := true
 	for _, d := range a.imageDraws {
 		if d.Bounds.W <= 0 || d.Bounds.H <= 0 || len(d.Data) == 0 {
 			continue
 		}
+		st := a.imageInfoFor(d)
 		x, y, cols, rows := d.Bounds.X, d.Bounds.Y, d.Bounds.W, d.Bounds.H
 		if d.Fit != core.ImageFitFill {
-			x, y, cols, rows = imageproto.FitCells(d.Data, d.Bounds.X, d.Bounds.Y, d.Bounds.W, d.Bounds.H, cellW, cellH)
+			x, y, cols, rows = a.fitImageCells(st, d.Data, d.Bounds, cellW, cellH)
 		}
 		var payload []byte
 		switch plan.Protocol {
 		case imageproto.Kitty:
-			payload = imageproto.EncodeKitty(d.Data, cols, rows, imageproto.KittyID(d.ID))
+			id := imageproto.KittyID(d.ID)
+			if st.loaded && plan.KittyPlace {
+				// The terminal already holds this image id: re-place it.
+				payload = imageproto.PlaceKitty(cols, rows, id)
+			} else {
+				payload = imageproto.EncodeKitty(d.Data, cols, rows, id)
+				st.loaded = true
+			}
 		case imageproto.ITerm2:
 			payload = imageproto.EncodeITerm2(d.Data, cols, rows, d.ID)
 		case imageproto.Sixel:
-			seq, err := imageproto.EncodeSixel(d.Data, cols*cellW, rows*cellH)
-			if err != nil {
+			seq := a.sixelPayload(st, d.Data, cols*cellW, rows*cellH)
+			if seq == nil {
 				continue
 			}
 			payload = seq
 		default:
 			continue
 		}
+		a.screen.LockRegion(x, y, cols, rows, true)
 		if plan.Protocol == imageproto.ITerm2 {
 			// iTerm2 in the alternate screen can drop an inline image when
 			// the cursor-position CSI and OSC 1337 arrive in the same read.
-			// Send the cursor move first, let the terminal consume it, then
-			// emit the image payload.
-			_, _ = tty.Write(imageproto.MoveTo(x, y))
-			time.Sleep(20 * time.Millisecond)
-			out := payload
-			if plan.TmuxPassthrough {
-				out = imageproto.WrapTmux(out)
+			// Send the cursor move first and let the terminal consume it
+			// once per flush; the payloads that follow it are themselves
+			// large writes that keep the next cursor move apart.
+			_, _ = tty.Write(wrap(imageproto.MoveTo(x, y)))
+			if firstITerm2 {
+				time.Sleep(iTerm2ImageSettle)
+				firstITerm2 = false
 			}
-			a.screen.LockRegion(x, y, cols, rows, true)
-			_, _ = tty.Write(out)
-			a.screen.LockRegion(x, y, cols, rows, false)
-			continue
+			_, _ = tty.Write(wrap(payload))
+		} else {
+			var buf bytes.Buffer
+			buf.Write(imageproto.MoveTo(x, y))
+			buf.Write(payload)
+			_, _ = tty.Write(wrap(buf.Bytes()))
 		}
-		var buf bytes.Buffer
-		buf.Write(imageproto.MoveTo(x, y))
-		buf.Write(payload)
-		out := buf.Bytes()
-		if plan.TmuxPassthrough {
-			out = imageproto.WrapTmux(out)
-		}
-		a.screen.LockRegion(x, y, cols, rows, true)
-		_, _ = tty.Write(out)
 		a.screen.LockRegion(x, y, cols, rows, false)
 	}
 	a.imageDrawn = true
@@ -986,6 +1002,153 @@ func (a *App) flushImages() {
 		_, _ = tty.Write(imageproto.MoveTo(a.cursorX, a.cursorY))
 	}
 }
+
+// iTerm2ImageSettle is an optional pause between the cursor move and the
+// first inline image of a flush (see flushImages). iTerm2 3.7 renders a
+// frame of 30 back-to-back images without it, so it defaults to zero;
+// OPENTUI_ITERM2_SETTLE_MS=<ms> restores the pause on a terminal build
+// that drops images when a cursor move and an image arrive in one read.
+var iTerm2ImageSettle = iTerm2SettleFromEnv(os.Getenv)
+
+func iTerm2SettleFromEnv(getenv func(string) string) time.Duration {
+	ms, err := strconv.Atoi(strings.TrimSpace(getenv("OPENTUI_ITERM2_SETTLE_MS")))
+	if err != nil || ms <= 0 {
+		return 0
+	}
+	return time.Duration(ms) * time.Millisecond
+}
+
+// imageState is what flushImages remembers about one drawn image between
+// frames: the identity of its payload (so a frame that only moved it does
+// not hash or re-send the bytes), its pixel size from the header, and
+// whether the terminal already holds it (Kitty image ids).
+type imageState struct {
+	ptr    *byte
+	size   int
+	edge   string
+	hash   string
+	w, h   int
+	loaded bool
+}
+
+// imageInfoFor returns the state for d, recomputing the derived fields when
+// the payload is a different one (identity = backing array, length, first
+// and last bytes; callers set a new slice rather than editing in place).
+func (a *App) imageInfoFor(d core.ImageDraw) *imageState {
+	if a.imageInfo == nil {
+		a.imageInfo = map[string]*imageState{}
+	}
+	var ptr *byte
+	if len(d.Data) > 0 {
+		ptr = &d.Data[0]
+	}
+	edge := fmt.Sprintf("%x|%x", d.Data[:min(8, len(d.Data))], d.Data[max(0, len(d.Data)-8):])
+	st := a.imageInfo[d.ID]
+	if st != nil && st.ptr == ptr && st.size == len(d.Data) && st.edge == edge {
+		return st
+	}
+	if st == nil {
+		st = &imageState{}
+	}
+	h := sha1.Sum(d.Data)
+	st.ptr, st.size, st.edge = ptr, len(d.Data), edge
+	st.hash = fmt.Sprintf("%x", h[:])
+	st.w, st.h = 0, 0
+	st.loaded = false
+	a.imageInfo[d.ID] = st
+	return st
+}
+
+// forgetUndrawnImages drops the state of images that are no longer drawn.
+// Kitty images are deleted by id so the terminal does not keep them; the
+// ids scroll back in rarely and re-transmit a small payload when they do.
+func (a *App) forgetUndrawnImages(draws []core.ImageDraw) {
+	if len(a.imageInfo) == 0 {
+		return
+	}
+	drawn := map[string]bool{}
+	for _, d := range draws {
+		drawn[d.ID] = true
+	}
+	var del [][]byte
+	if a.screen == nil {
+		return
+	}
+	_, hasTTY := a.screen.Tty()
+	for id, st := range a.imageInfo {
+		if drawn[id] {
+			continue
+		}
+		if st.loaded && hasTTY {
+			seq := imageproto.DeleteKitty(imageproto.KittyID(id))
+			if a.imagePlanUsed.TmuxPassthrough {
+				seq = imageproto.WrapTmux(seq)
+			}
+			del = append(del, seq)
+		}
+		delete(a.imageInfo, id)
+	}
+	if len(del) > 0 {
+		if tty, ok := a.screen.Tty(); ok {
+			for _, seq := range del {
+				_, _ = tty.Write(seq)
+			}
+		}
+	}
+}
+
+// imageDrawSignature identifies a frame's image set without hashing the
+// payloads: ids, bounds and each payload's identity.
+func (a *App) imageDrawSignature(draws []core.ImageDraw) string {
+	var b strings.Builder
+	for _, d := range draws {
+		st := a.imageInfoFor(d)
+		fmt.Fprintf(&b, "%s:%d,%d,%d,%d:%p:%d:%s;", d.ID, d.Bounds.X, d.Bounds.Y, d.Bounds.W, d.Bounds.H, st.ptr, st.size, st.edge)
+	}
+	return b.String()
+}
+
+// fitImageCells returns the centred cell rectangle for the image inside
+// bounds, reading the pixel size from the header once per payload.
+func (a *App) fitImageCells(st *imageState, data []byte, bounds core.Rect, cellW, cellH int) (int, int, int, int) {
+	if st.w <= 0 || st.h <= 0 {
+		if cfg, _, err := image.DecodeConfig(bytes.NewReader(data)); err == nil && cfg.Width > 0 && cfg.Height > 0 {
+			st.w, st.h = cfg.Width, cfg.Height
+		}
+	}
+	if st.w <= 0 || st.h <= 0 {
+		return imageproto.FitCells(data, bounds.X, bounds.Y, bounds.W, bounds.H, cellW, cellH)
+	}
+	return imageproto.FitCellsDims(st.w, st.h, bounds.X, bounds.Y, bounds.W, bounds.H, cellW, cellH)
+}
+
+// sixelPayload returns the Sixel encoding of data at width x height pixels,
+// cached per payload content and size: encoding decodes and quantises the
+// picture, which no frame should do twice for the same thumbnail.
+func (a *App) sixelPayload(st *imageState, data []byte, width, height int) []byte {
+	key := fmt.Sprintf("%s:%dx%d", st.hash, width, height)
+	if seq, ok := a.sixelCache[key]; ok {
+		return seq
+	}
+	seq, err := imageproto.EncodeSixel(data, width, height)
+	if err != nil {
+		return nil
+	}
+	if a.sixelCache == nil {
+		a.sixelCache = map[string][]byte{}
+	}
+	for k := range a.sixelCache {
+		if len(a.sixelCache) < sixelCacheLimit {
+			break
+		}
+		delete(a.sixelCache, k)
+	}
+	a.sixelCache[key] = seq
+	return seq
+}
+
+// sixelCacheLimit bounds the encoded Sixel payloads kept per app.
+const sixelCacheLimit = 32
 
 func (a *App) clearImages() {
 	if a == nil || a.screen == nil || !a.imageDrawn {
@@ -1000,15 +1163,9 @@ func (a *App) clearImages() {
 	}
 	a.imageDrawn = false
 	a.imageSignature = ""
-}
-
-func imageDrawSignature(draws []core.ImageDraw) string {
-	var b strings.Builder
-	for _, d := range draws {
-		h := sha1.Sum(d.Data)
-		fmt.Fprintf(&b, "%s:%d,%d,%d,%d:%x;", d.ID, d.Bounds.X, d.Bounds.Y, d.Bounds.W, d.Bounds.H, h[:8])
+	for _, st := range a.imageInfo {
+		st.loaded = false
 	}
-	return b.String()
 }
 
 func (a *App) blit(w, h int) {

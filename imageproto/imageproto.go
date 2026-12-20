@@ -58,6 +58,11 @@ const KittyChunkSize = 4096
 type Plan struct {
 	Protocol        Protocol
 	TmuxPassthrough bool
+	// KittyPlace is set when the terminal implements Kitty's display-again
+	// (a=p) and delete-by-id (d=i) actions, so a frame that only moved an
+	// image re-places it instead of re-sending its bytes. Terminals with a
+	// partial Kitty implementation (Warp) keep re-transmitting.
+	KittyPlace bool
 }
 
 // TmuxInfo describes the outer terminal as seen by the tmux client.
@@ -81,9 +86,13 @@ func ProbeTmux(getenv func(string) string) TmuxInfo {
 	if out, err := exec.CommandContext(ctx, "tmux", "display-message", "-p", "#{client_termname}").Output(); err == nil {
 		info.ClientTerm = strings.TrimSpace(string(out))
 	}
+	// tmux 3.3+ keeps allow-passthrough as a window option; `show-options
+	// -pv` prints nothing for a window-level value on tmux 3.8, so the
+	// effective value for the current window is probed as well.
 	for _, args := range [][]string{
 		{"show-options", "-gv", "allow-passthrough"},
 		{"show-options", "-pv", "allow-passthrough"},
+		{"show-options", "-v", "allow-passthrough"},
 	} {
 		ctx2, cancel2 := context.WithTimeout(context.Background(), 500*time.Millisecond)
 		out, err := exec.CommandContext(ctx2, "tmux", args...).Output()
@@ -140,17 +149,41 @@ func DetectPlan(getenv func(string) string, hasTTY bool, tmux TmuxInfo) Plan {
 			p = protocolForEnv(getenv)
 		}
 		if p.Native() && terminalSupports(tmux.ClientTerm, p) {
-			return Plan{Protocol: p, TmuxPassthrough: true}
+			return Plan{Protocol: p, TmuxPassthrough: true, KittyPlace: p == Kitty && kittyPlacesByID(tmux.ClientTerm, getenv)}
 		}
 		return Plan{Protocol: HalfBlock}
 	}
 	if hasOverride {
 		if override.Native() {
-			return Plan{Protocol: override}
+			return Plan{Protocol: override, KittyPlace: override == Kitty && kittyPlacesByID("", getenv)}
 		}
 		return Plan{Protocol: HalfBlock}
 	}
-	return Plan{Protocol: protocolForEnv(getenv)}
+	p := protocolForEnv(getenv)
+	return Plan{Protocol: p, KittyPlace: p == Kitty && kittyPlacesByID("", getenv)}
+}
+
+// kittyPlacesByID reports whether the terminal is known to implement the
+// Kitty graphics actions a=p (display again) and d=i (delete by id): kitty,
+// Ghostty and WezTerm do; Warp renders Kitty images but is not listed here.
+func kittyPlacesByID(term string, getenv func(string) string) bool {
+	if protocolForTerm(term) == Kitty {
+		return true
+	}
+	if getenv == nil {
+		return false
+	}
+	if getenv("KITTY_WINDOW_ID") != "" || getenv("GHOSTTY_RESOURCES_DIR") != "" ||
+		getenv("WEZTERM_PANE") != "" || getenv("WEZTERM_EXECUTABLE") != "" {
+		return true
+	}
+	for _, key := range []string{"TERM", "TERM_PROGRAM", "LC_TERMINAL"} {
+		v := strings.ToLower(strings.TrimSpace(getenv(key)))
+		if strings.Contains(v, "kitty") || strings.Contains(v, "ghostty") || strings.Contains(v, "wezterm") {
+			return true
+		}
+	}
+	return false
 }
 
 // DetectRuntime probes tmux when present, then returns the full plan.
@@ -313,6 +346,18 @@ func EncodeKitty(data []byte, cols, rows int, id uint32) []byte {
 	return out.Bytes()
 }
 
+// PlaceKitty re-displays an image the terminal already holds under id,
+// sized cols x rows cells, without re-sending its data: what a frame that
+// only moved the image needs.
+func PlaceKitty(cols, rows int, id uint32) []byte {
+	return []byte(fmt.Sprintf("\x1b_Ga=p,i=%d,p=1,c=%d,r=%d;\x1b\\", id, cols, rows))
+}
+
+// DeleteKitty removes one image and all its placements from the terminal.
+func DeleteKitty(id uint32) []byte {
+	return []byte(fmt.Sprintf("\x1b_Ga=d,d=i,i=%d;\x1b\\", id))
+}
+
 // EncodeITerm2 encodes an image as an iTerm2 OSC 1337 inline image. width and
 // height are specified in terminal cells.
 func EncodeITerm2(data []byte, cols, rows int, name string) []byte {
@@ -356,6 +401,16 @@ func sanitizeFileName(name string) string {
 // using the terminal's cell pixel dimensions. Invalid or undecodable data
 // returns the original bounds unchanged.
 func FitCells(data []byte, x, y, boundsW, boundsH, cellW, cellH int) (int, int, int, int) {
+	cfg, _, err := image.DecodeConfig(bytes.NewReader(data))
+	if err != nil || cfg.Width <= 0 || cfg.Height <= 0 {
+		return x, y, boundsW, boundsH
+	}
+	return FitCellsDims(cfg.Width, cfg.Height, x, y, boundsW, boundsH, cellW, cellH)
+}
+
+// FitCellsDims is FitCells for a caller that already knows the image's
+// pixel size, so a frame does not parse the header again.
+func FitCellsDims(imgW, imgH, x, y, boundsW, boundsH, cellW, cellH int) (int, int, int, int) {
 	if boundsW <= 0 || boundsH <= 0 {
 		return x, y, boundsW, boundsH
 	}
@@ -365,13 +420,12 @@ func FitCells(data []byte, x, y, boundsW, boundsH, cellW, cellH int) (int, int, 
 	if cellH <= 0 {
 		cellH = 16
 	}
-	cfg, _, err := image.DecodeConfig(bytes.NewReader(data))
-	if err != nil || cfg.Width <= 0 || cfg.Height <= 0 {
+	if imgW <= 0 || imgH <= 0 {
 		return x, y, boundsW, boundsH
 	}
 	availW := float64(boundsW * cellW)
 	availH := float64(boundsH * cellH)
-	srcAspect := float64(cfg.Width) / float64(cfg.Height)
+	srcAspect := float64(imgW) / float64(imgH)
 	availAspect := availW / availH
 	wPx, hPx := availW, availH
 	if srcAspect > availAspect {

@@ -128,7 +128,8 @@ func TestDetectPlanOverridesAndTmux(t *testing.T) {
 			name: "tmux passthrough on with kitty client",
 			env:  map[string]string{"TERM": "screen-256color", "TMUX": "/tmp/tmux,1,0"},
 			tmux: TmuxInfo{InTmux: true, AllowPassthrough: true, ClientTerm: "xterm-kitty"},
-			want: Plan{Protocol: Kitty, TmuxPassthrough: true},
+			// kitty implements display-again / delete-by-id.
+			want: Plan{Protocol: Kitty, TmuxPassthrough: true, KittyPlace: true},
 		},
 		{
 			name: "tmux passthrough on with unknown client",
@@ -228,5 +229,67 @@ func TestFitCellsContainAndCenter(t *testing.T) {
 	}
 	if x, y, cols, rows := FitCells([]byte("not-image"), 3, 4, 10, 5, 8, 16); x != 3 || y != 4 || cols != 10 || rows != 5 {
 		t.Fatalf("FitCells invalid = (%d,%d,%d,%d), want original bounds", x, y, cols, rows)
+	}
+}
+
+// pngTestBytes encodes a w x h opaque picture as PNG.
+func pngTestBytes(t *testing.T, w, h int) []byte {
+	t.Helper()
+	img := image.NewNRGBA(image.Rect(0, 0, w, h))
+	for y := 0; y < h; y++ {
+		for x := 0; x < w; x++ {
+			img.SetNRGBA(x, y, color.NRGBA{R: uint8(x), G: uint8(y), B: 0x40, A: 0xff})
+		}
+	}
+	var buf bytes.Buffer
+	if err := png.Encode(&buf, img); err != nil {
+		t.Fatal(err)
+	}
+	return buf.Bytes()
+}
+
+func TestKittyPlaceOnlyForFullKittyTerminals(t *testing.T) {
+	cases := []struct {
+		name     string
+		env      map[string]string
+		protocol Protocol
+		want     bool
+	}{
+		{"kitty", map[string]string{"TERM": "xterm-kitty", "KITTY_WINDOW_ID": "1"}, Kitty, true},
+		{"ghostty", map[string]string{"TERM": "xterm-ghostty", "GHOSTTY_RESOURCES_DIR": "/x"}, Kitty, true},
+		{"wezterm", map[string]string{"TERM": "xterm-256color", "WEZTERM_PANE": "0"}, Kitty, true},
+		// Warp advertises no Kitty env here; callers that map it to Kitty
+		// (ggcode) get a plan without KittyPlace and keep re-transmitting.
+		{"warp is not trusted with a=p", map[string]string{"TERM": "xterm-256color", "TERM_PROGRAM": "WarpTerminal"}, HalfBlock, false},
+	}
+	for _, tc := range cases {
+		getenv := func(k string) string { return tc.env[k] }
+		plan := DetectPlan(getenv, true, TmuxInfo{})
+		if plan.Protocol != tc.protocol || plan.KittyPlace != tc.want {
+			t.Errorf("%s: DetectPlan = %+v, want protocol %v with KittyPlace=%v", tc.name, plan, tc.protocol, tc.want)
+		}
+	}
+}
+
+func TestPlaceAndDeleteKittyReferenceImagesByID(t *testing.T) {
+	if got, want := string(PlaceKitty(20, 6, 42)), "\x1b_Ga=p,i=42,p=1,c=20,r=6;\x1b\\"; got != want {
+		t.Fatalf("PlaceKitty = %q, want %q", got, want)
+	}
+	if got, want := string(DeleteKitty(42)), "\x1b_Ga=d,d=i,i=42;\x1b\\"; got != want {
+		t.Fatalf("DeleteKitty = %q, want %q", got, want)
+	}
+}
+
+func TestFitCellsDimsMatchesFitCells(t *testing.T) {
+	data := pngTestBytes(t, 320, 200)
+	x1, y1, c1, r1 := FitCells(data, 2, 3, 20, 6, 8, 16)
+	x2, y2, c2, r2 := FitCellsDims(320, 200, 2, 3, 20, 6, 8, 16)
+	if x1 != x2 || y1 != y2 || c1 != c2 || r1 != r2 {
+		t.Fatalf("FitCellsDims = %d,%d,%d,%d; FitCells = %d,%d,%d,%d", x2, y2, c2, r2, x1, y1, c1, r1)
+	}
+	// 16:10 picture in a 20x6 box of 8x16 px cells: 160x96 px is 1.67 wide,
+	// the height binds: 154x96 px -> 19 cols x 6 rows, centred.
+	if c1 != 19 || r1 != 6 || x1 != 2+(20-19)/2 || y1 != 3 {
+		t.Fatalf("fit = %d,%d,%d,%d; want 2,3,19,6", x1, y1, c1, r1)
 	}
 }
